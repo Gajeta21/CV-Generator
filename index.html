@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de CV Inteligente | Crea tu CV profesional en minutos</title>
+    <meta name="theme-color" content="#1e2a3a">
+    <link rel="manifest" href="manifest.webmanifest">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
+            color: #1e293b;
+            line-height: 1.5;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+        }
+
+        /* Header / Hero */
+        .hero {
+            text-align: center;
+            padding: 3rem 1rem 4rem;
+            background: white;
+            border-radius: 32px;
+            margin-bottom: 2rem;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.1);
+        }
+
+        .hero h1 {
+            font-size: 2.8rem;
+            background: linear-gradient(135deg, #1e2a3a, #3b82f6);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            margin-bottom: 1rem;
+        }
+
+        .hero p {
+            font-size: 1.2rem;
+            color: #475569;
+            max-width: 700px;
+            margin: 0 auto 1.5rem;
+        }
+
+        .btn-generator {
+            display: inline-block;
+            background: #3b82f6;
+            color: white;
+            padding: 0.8rem 2rem;
+            border-radius: 60px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 1.1rem;
+            transition: 0.2s;
+            box-shadow: 0 4px 12px rgba(59,130,246,0.3);
+        }
+
+        .btn-generator:hover {
+            background: #2563eb;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(59,130,246,0.4);
+        }
+
+        /* Secciones generales */
+        .section {
+            background: white;
+            border-radius: 28px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+        }
+
+        .section h2 {
+            font-size: 1.8rem;
+            margin-bottom: 1rem;
+            border-left: 5px solid #3b82f6;
+            padding-left: 1rem;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1rem;
+        }
+
+        .card {
+            background: #f8fafc;
+            padding: 1.2rem;
+            border-radius: 20px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .card h3 {
+            color: #1e3a5f;
+            margin-bottom: 0.5rem;
+        }
+
+        .badge {
+            background: #e2e8f0;
+            color: #1e293b;
+            padding: 0.2rem 0.6rem;
+            border-radius: 30px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-block;
+            margin-bottom: 0.5rem;
+        }
+
+        .tips-list {
+            list-style: none;
+            margin-top: 0.5rem;
+        }
+        .tips-list li {
+            margin-bottom: 0.5rem;
+            padding-left: 1.2rem;
+            position: relative;
+        }
+        .tips-list li::before {
+            content: "✓";
+            color: #10b981;
+            font-weight: bold;
+            position: absolute;
+            left: 0;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 1.5rem;
+            color: #64748b;
+            font-size: 0.85rem;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 700px) {
+            .hero h1 {
+                font-size: 2rem;
+            }
+            .section {
+                padding: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Hero -->
+        <div class="hero">
+            <h1>📄 Generador de CV Inteligente</h1>
+            <p>Crea un currículum profesional, compatible con sistemas ATS, en menos de 10 minutos. Más de 8 secciones personalizables y 8 plantillas únicas.</p>
+            <a href="generator.html" class="btn-generator">🚀 Comenzar ahora →</a>
+        </div>
+
+        <!-- Sección: ¿Qué incluye? -->
+        <div class="section">
+            <h2>📋 ¿Qué información puedes incluir?</h2>
+            <div class="grid-2">
+                <div class="card">
+                    <span class="badge">Obligatorio</span>
+                    <h3>Datos personales</h3>
+                    <p>Obligatorios: nombre, correo y teléfono celular. Dirección, fecha de nacimiento, foto, LinkedIn, sitio web, disponibilidad y redes sociales son opcionales.</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Recomendado</span>
+                    <h3>Perfil profesional</h3>
+                    <p>Resumen breve de tu experiencia, objetivos y habilidades clave (máx 500 caracteres).</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Clave ATS</span>
+                    <h3>Experiencia laboral</h3>
+                    <p>Cargo, empresa, fechas y descripción de logros (cuantifica tus resultados).</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Clave ATS</span>
+                    <h3>Educación</h3>
+                    <p>Título, institución, fechas, estado (finalizado/en curso) y duración.</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Muy valorado</span>
+                    <h3>Logros destacados</h3>
+                    <p>Ejemplos concretos de impacto: “Reduje tiempos de proceso en un 30%”.</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Extra</span>
+                    <h3>Proyectos personales</h3>
+                    <p>Nombre, descripción, tecnologías usadas y enlace (GitHub, web, etc.).</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Recomendado</span>
+                    <h3>Habilidades</h3>
+                    <p>Lista de tecnologías, herramientas y competencias blandas.</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Recomendado</span>
+                    <h3>Idiomas</h3>
+                    <p>Idioma y nivel según MCER (A1-C2) o Nativo.</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Diferencial</span>
+                    <h3>Certificaciones</h3>
+                    <p>Nombre, entidad, fecha y enlace de verificación (opcional).</p>
+                </div>
+                <div class="card">
+                    <span class="badge">Opcional</span>
+                    <h3>Referencias</h3>
+                    <p>Nombre, relación, teléfono y correo electrónico de contacto.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección: Formatos y buenas prácticas -->
+        <div class="section">
+            <h2>📌 Formatos recomendados</h2>
+            <div class="grid-2">
+                <div class="card">
+                    <h3>📞 Teléfonos</h3>
+                    <p>Formato internacional: <code>+34 612345678</code> o <code>809 555 1234</code>. Solo números, espacios y guiones.</p>
+                </div>
+                <div class="card">
+                    <h3>📅 Fechas</h3>
+                    <p>Puedes escribir “Enero 2020 – Actualidad”, “2021-2023” o simplemente el año. El sistema detecta coherencia.</p>
+                </div>
+                <div class="card">
+                    <h3>🔗 Enlaces</h3>
+                    <p>Introduce URLs completas (https://github.com/tuusuario). Se mostrarán como enlaces clicables en el PDF.</p>
+                </div>
+                <div class="card">
+                    <h3>📄 Descripción</h3>
+                    <p>Texto libre, sin límite. Cuantifica logros: “Incrementé ventas en 20%” mejora la puntuación ATS.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección: Consejos ATS -->
+        <div class="section">
+            <h2>🤖 Consejos para superar filtros ATS</h2>
+            <div class="grid-2">
+                <div class="card">
+                    <h3>✅ Usa una sola columna</h3>
+                    <p>Nuestras plantillas Classic, Modern, Minimal y ATS Optimizado son de una columna. La plantilla ATS Optimizado tampoco incluye foto, fecha de nacimiento ni dirección.</p>
+                </div>
+                <div class="card">
+                    <h3>📊 Puntuación orientativa</h3>
+                    <p>En el paso 9 verás una puntuación local y podrás pegar una oferta para comparar sus palabras clave con tu CV. Es una guía, no una garantía: nada se envía a ningún servidor.</p>
+                </div>
+                <div class="card">
+                    <h3>🔍 Palabras clave del puesto</h3>
+                    <p>Incluye términos exactos de la oferta (ej: “Oracle SQL”, “Power BI”, “metodologías ágiles”).</p>
+                </div>
+                <div class="card">
+                    <h3>📊 Cuantifica tus logros</h3>
+                    <p>Los ATS valoran números: “Aumenté la eficiencia en un 30%” es mejor que “Mejoré la eficiencia”.</p>
+                </div>
+                <div class="card">
+                    <h3>📄 Exporta como PDF nativo</h3>
+                    <p>Usa el botón “Imprimir / Guardar PDF” del generador; no conviertas desde otros formatos.</p>
+                </div>
+                <div class="card">
+                    <h3>🧹 Evita tablas y gráficos</h3>
+                    <p>Las plantillas del generador no usan tablas complejas, columnas múltiples (excepto Doble Columna, que aún así es aceptable).</p>
+                </div>
+                <div class="card">
+                    <h3>📅 Fechas consistentes</h3>
+                    <p>Mantén un formato único en todo el CV (ej: “Ene 2020 – Dic 2022”).</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección: Cómo usar el generador -->
+        <div class="section">
+            <h2>🚀 Pasos para crear tu CV</h2>
+            <div class="grid-2">
+                <div class="card">
+                    <h3>1. Completa los pasos</h3>
+                    <p>Solo son obligatorios el nombre, el correo y el teléfono celular. Puedes omitir las demás secciones; si añades un elemento, basta con su campo principal (cargo, estudio o nombre).</p>
+                </div>
+                <div class="card">
+                    <h3>2. Revisa el progreso</h3>
+                    <p>Un indicador te muestra el porcentaje de completitud. Intenta alcanzar el 100%.</p>
+                </div>
+                <div class="card">
+                    <h3>3. Elige una plantilla</h3>
+                    <p>Selecciona entre 8 estilos: Clásico, Moderno, Minimalista, Ejecutivo, Creativo, Académico, ATS Optimizado o Doble Columna.</p>
+                </div>
+                <div class="card">
+                    <h3>4. Revisa el análisis y exporta</h3>
+                    <p>Consulta el panel «Análisis ATS» (puntuación orientativa) y haz clic en “Imprimir / Guardar PDF” para obtener tu CV listo para enviar.</p>
+                </div>
+            </div>
+            <div style="text-align: center; margin-top: 2rem;">
+                <a href="generator.html" class="btn-generator">✍️ ¡Empieza a crear tu CV ahora!</a>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p>Generador de CV Inteligente — Código abierto | <a href="https://github.com/Gajeta21/CV-Generator" target="_blank" rel="noopener noreferrer" style="color: #3b82f6;">GitHub</a></p>
+            <p>Optimizado para ATS | Todos los datos se guardan solo en tu navegador (localStorage).</p>
+        </div>
+    </div>
+</body>
+</html>

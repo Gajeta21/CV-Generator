@@ -1,0 +1,27 @@
+{
+  "id": "./generator.html",
+  "name": "Generador de CV Inteligente",
+  "short_name": "Generador CV",
+  "description": "Crea un currículum profesional en el navegador, sin servidores ni conexión.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": "./generator.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#1e2a3a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22192%22%20height=%22192%22%20viewBox=%220%200%20192%20192%22%3E%3Crect%20width=%22192%22%20height=%22192%22%20rx=%2232%22%20fill=%22%231e2a3a%22/%3E%3Ctext%20x=%2296%22%20y=%22118%22%20font-family=%22Arial%22%20font-size=%2282%22%20font-weight=%22bold%22%20text-anchor=%22middle%22%20fill=%22%23ffffff%22%3ECV%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22512%22%20height=%22512%22%20viewBox=%220%200%20512%20512%22%3E%3Crect%20width=%22512%22%20height=%22512%22%20rx=%2288%22%20fill=%22%231e2a3a%22/%3E%3Ctext%20x=%22256%22%20y=%22315%22%20font-family=%22Arial%22%20font-size=%22220%22%20font-weight=%22bold%22%20text-anchor=%22middle%22%20fill=%22%23ffffff%22%3ECV%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

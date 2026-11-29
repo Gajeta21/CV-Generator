@@ -1,0 +1,674 @@
+/* =============================================================
+   GENERADOR DE CV — styles.css
+   Secciones:
+     1. Reset y base
+     2. Layout de la app
+     3. Encabezado y navegación de pasos
+     4. Formularios
+     5. Botones
+     6. Tarjetas de listas dinámicas
+     7. Selector de plantillas
+     8. Vista previa del CV
+     9. Responsive (móvil: @media max-width 700px)
+     10. Utilidades de impresión (@media print)
+   ============================================================= */
+
+
+/* ─────────────────────────────────────────────────────────────
+   1. RESET Y BASE
+   ───────────────────────────────────────────────────────────── */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #f0f2f5;
+    padding: 2rem;
+    font-family: 'Segoe UI', Roboto, sans-serif;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   2. LAYOUT PRINCIPAL DE LA APP
+   ───────────────────────────────────────────────────────────── */
+
+.app-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    background: white;
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow: 0 20px 35px rgba(0, 0, 0, 0.1);
+}
+
+/* Área donde se inyecta el contenido de cada paso */
+.step-content {
+    padding: 2rem;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   3. ENCABEZADO Y NAVEGACIÓN DE PASOS
+   ───────────────────────────────────────────────────────────── */
+
+.step-header {
+    background: linear-gradient(135deg, #1e2a3a, #0f1724);
+    color: white;
+    padding: 1.5rem 2rem;
+}
+
+/* Fila del título: el enlace "Volver" queda a la derecha y baja si no cabe */
+.step-header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.step-title {
+    font-size: 1.8rem;
+    font-weight: 600;
+}
+
+/* Enlace de flujo dentro del header (antes era position:fixed con estilos inline) */
+.back-link {
+    background: #3b82f6;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 40px;
+    text-decoration: none;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+/* Contenedor de los badges de pasos */
+.step-indicator {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
+
+/* Badge individual de cada paso */
+.step-badge {
+    background: rgba(255, 255, 255, 0.2);
+    padding: 0.4rem 1rem;
+    border-radius: 40px;
+    font-size: 0.8rem;
+    transition: background 0.2s;
+}
+
+/* Paso activo: fondo azul sólido */
+.step-badge.active {
+    background: #3b82f6;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   4. FORMULARIOS
+   ───────────────────────────────────────────────────────────── */
+
+/* Grid de 2 columnas que colapsa a 1 en pantallas pequeñas */
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+label {
+    font-weight: 600;
+    color: #1e293b;
+    font-size: 0.85rem;
+}
+
+input,
+textarea,
+select {
+    padding: 0.7rem 0.9rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    font-size: 0.9rem;
+    width: 100%;
+    transition: border-color 0.2s;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+    outline: none;
+    border-color: #3b82f6;
+}
+
+
+:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+textarea {
+    resize: vertical;
+    min-height: 80px;
+}
+
+/* Vista previa circular de la foto de perfil */
+.photo-preview {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-top: 0.5rem;
+}
+
+/* Botón para quitar la foto junto a la vista previa (paso 0) */
+.remove-photo-btn {
+    margin-top: 0.5rem;
+    align-self: flex-start;
+}
+
+/* Errores inline de validación: van tras el control inválido */
+.field-error {
+    display: block;
+    color: #dc2626;
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
+}
+
+/* Resumen de errores situado arriba del paso */
+.validation-summary {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    border-radius: 14px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
+    border-color: #dc2626;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   5. BOTONES
+   ───────────────────────────────────────────────────────────── */
+
+button {
+    background: #3b82f6;
+    border: none;
+    color: white;
+    padding: 0.6rem 1.2rem;
+    border-radius: 40px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+    transition: opacity 0.15s, transform 0.1s;
+}
+
+button:hover:not(:disabled) {
+    opacity: 0.9;
+    transform: translateY(-1px);
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Variante secundaria (gris oscuro) */
+button.secondary {
+    background: #334155;
+}
+
+/* Variante de peligro (rojo) para eliminar / resetear */
+button.danger {
+    background: #ef4444;
+}
+
+/* Botón "agregar ítem" (verde) */
+.add-button {
+    background: #10b981;
+    margin: 1rem 0;
+}
+
+
+.import-btn {
+    background: #10b981;
+}
+
+
+.cv-manager {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.cv-manager-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.cv-manager .cv-select-group {
+    flex: 1 1 220px;
+    min-width: 200px;
+}
+
+.cv-manager select {
+    background: white;
+}
+
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Contenedor de botones de navegación (Anterior / Continuar) */
+.nav-buttons {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 2rem;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   6. TARJETAS DE LISTAS DINÁMICAS
+   ───────────────────────────────────────────────────────────── */
+
+/* Contenedor de cada ítem de la lista (experiencia, estudio…) */
+.card-item {
+    background: #f8fafc;
+    border-radius: 20px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    border: 1px solid #e2e8f0;
+    position: relative; /* para el botón eliminar posicionado */
+}
+
+/* Botón 🗑 de eliminar ítem */
+.remove-btn {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    background: #ef4444;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.75rem;
+}
+
+
+.card-controls {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+}
+
+.card-controls .remove-btn {
+    position: static;
+}
+
+.move-btn {
+    background: #334155;
+    padding: 0.3rem 0.7rem;
+    min-width: 2.2rem;
+    font-size: 0.8rem;
+}
+
+
+.design-panel {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.design-section-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.design-section-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.5rem 0;
+    border-top: 1px solid #e2e8f0;
+}
+
+.design-section-name {
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.design-section-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.design-section-actions label {
+    font-weight: 500;
+}
+
+.design-section-actions input[type="checkbox"] {
+    width: auto;
+}
+
+
+.ats-panel {
+    background: #eef2ff;
+    border-left: 4px solid #3b82f6;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.ats-panel h3 { margin-top: 0; }
+.ats-intro { font-size: 0.85rem; color: #475569; margin: 0 0 0.75rem; }
+.ats-hint { font-size: 0.8rem; color: #64748b; }
+.ats-score-line { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.ats-score-label { font-size: 0.85rem; color: #475569; }
+.ats-score-bar {
+    height: 12px;
+    background: #dbe3f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 0.5rem 0 0.75rem;
+}
+.ats-score-fill { height: 100%; width: 0; background: #ef4444; border-radius: inherit; }
+.ats-recommendations { margin: 0 0 1rem 1.1rem; padding: 0; font-size: 0.85rem; }
+.ats-recommendations li { margin-bottom: 0.25rem; }
+.ats-offer { border-top: 1px solid #cbd5e1; padding-top: 0.85rem; }
+.ats-offer textarea { box-sizing: border-box; }
+.ats-offer-results { margin-top: 0.6rem; font-size: 0.85rem; }
+.ats-match { margin: 0.25rem 0 0.5rem; }
+.ats-keywords { margin: 0.35rem 0; }
+.ats-chip {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    margin: 0.1rem 0.2rem 0.1rem 0;
+}
+.ats-chip-ok { background: #d1fae5; color: #065f46; }
+.ats-chip-missing { background: #fee2e2; color: #991b1b; }
+.ats-tips { margin-top: 1rem; border-top: 1px solid #cbd5e1; padding-top: 0.75rem; font-size: 0.85rem; }
+.ats-tips ul { margin: 0.4rem 0 0 1.1rem; }
+
+
+/* ─────────────────────────────────────────────────────────────
+   7. SELECTOR DE PLANTILLAS
+   ───────────────────────────────────────────────────────────── */
+
+.template-selector {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 2rem;
+    background: #f1f5f9;
+    padding: 1rem;
+    border-radius: 28px;
+}
+
+/* Cada opción de plantilla (botón: se anulan el fondo azul y el texto blanco de button) */
+
+.template-option {
+    background: white;
+    color: #1e293b;
+    border-radius: 24px;
+    padding: 0.6rem 1.2rem;
+    cursor: pointer;
+    border: 2px solid transparent;
+    font-weight: 600;
+    font-size: 1rem;
+    transition: border-color 0.2s, background 0.2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* Miniatura local (SVG en data URL): decorativa, el nombre lo da el botón. */
+.template-thumb {
+    width: 80px;
+    height: 56px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: white;
+    object-fit: contain;
+}
+
+.template-option-label {
+    white-space: nowrap;
+}
+
+/* Sin el efecto hover genérico de button: la selección se indica con el borde */
+button.template-option:hover:not(:disabled) {
+    opacity: 1;
+    transform: none;
+}
+
+/* Plantilla activa: borde azul */
+.template-option.selected {
+    border-color: #3b82f6;
+    background: #eff6ff;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   8. VISTA PREVIA DEL CV
+   El panel donde se renderiza el HTML de la plantilla elegida.
+   IMPORTANTE: max-height/overflow se liberan temporalmente al imprimir
+   (ver printCV en script.js) y se restauran en afterprint.
+   ───────────────────────────────────────────────────────────── */
+
+.cv-preview {
+    background: white;
+    border-radius: 28px;
+    padding: 1.5rem;
+    border: 1px solid #e2e8f0;
+    max-height: 80vh;   /* limita la altura visible en pantalla */
+    overflow-y: auto;   /* scroll interno si el CV es largo; se libera al imprimir */
+}
+
+/* Aviso de Ctrl+P fuera del paso 9: creado por script.js, invisible en pantalla. */
+#printNotice { display: none; }
+
+
+/* ─────────────────────────────────────────────────────────────
+   9. RESPONSIVE (MÓVIL)
+   Va antes de @media print: al imprimir desde una ventana estrecha,
+   las reglas de impresión deben ganar sobre estas.
+   ───────────────────────────────────────────────────────────── */
+
+@media screen and (max-width: 700px) {
+    body {
+        padding: 0.5rem;
+    }
+
+    .step-header {
+        padding: 1rem;
+    }
+
+    .step-content {
+        padding: 1rem;
+    }
+
+    
+    .form-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .nav-buttons {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    
+    .nav-buttons button {
+        min-height: 44px;
+    }
+
+    
+    .card-controls button,
+    .remove-btn,
+    .design-section-actions button,
+    .cv-manager button,
+    .undo-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    
+    .cv-manager .cv-select-group {
+        flex: 1 1 100%;
+    }
+
+    .template-selector {
+        padding: 0.75rem;
+    }
+
+    
+    .cv-preview .cv-pad {
+        min-width: 0 !important;
+    }
+
+    /* Las dos columnas de double (las únicas con min-width en línea) pasan
+       a apilarse: con flex-basis:100% el flex-wrap:wrap existente las separa
+       en dos filas legibles en lugar de dos franjas estrechas. */
+    .cv-preview .cv-pad[style*="min-width"] {
+        flex-basis: 100% !important;
+    }
+
+    
+    .cv-preview .cv-section {
+        flex-wrap: wrap;
+    }
+
+    .cv-preview .cv-section > div {
+        min-width: 0;
+    }
+
+    
+    .cv-preview {
+        overflow-wrap: anywhere;
+    }
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+  10. ESTILOS DE IMPRESIÓN
+   Afectan a window.print() en esta misma pestaña (y al PDF que genera
+   el navegador). Ocultan la UI de la app y solo muestran el CV.
+   ───────────────────────────────────────────────────────────── */
+
+@media print {
+    @page {
+        size: A4;
+        margin: 1.2cm;
+    }
+
+    body {
+        padding: 0;
+        background: white;
+    }
+
+    /* Ocultar la UI de la app sin ocultar la ruta hasta el CV */
+    body > *:not(.app-container),
+    .app-container > *:not(.step-content),
+    .step-content > *:not(.cv-preview) {
+        display: none !important;
+    }
+
+    
+    body.aviso-print > #printNotice {
+        display: block !important;
+        margin: 1rem;
+        padding: 1rem;
+        border: 2px solid #dc2626;
+        color: #111827;
+        font-size: 14pt;
+    }
+
+    .app-container {
+        max-width: none;
+        border-radius: 0;
+        overflow: visible;
+        box-shadow: none;
+    }
+
+    .step-content {
+        padding: 0;
+    }
+
+    .cv-preview {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: white;
+        /* Cubre también Ctrl+P: printCV() además libera estos límites antes de imprimir. */
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    /* La plantilla "creativo" lleva overflow:hidden: no debe recortar páginas. */
+    .cv-preview > div {
+        overflow: visible !important;
+    }
+
+    /* Contrarresta el padding:2rem en línea de las plantillas (márgenes dobles). */
+    .cv-preview .cv-pad {
+        padding: 1rem !important;
+    }
+
+    /* Las secciones no se parten; los títulos no quedan solos al final de página. */
+    .cv-preview .cv-section {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .cv-preview h1,
+    .cv-preview h2,
+    .cv-preview h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+}

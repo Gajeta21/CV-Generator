@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de CV</title>
+    <meta name="theme-color" content="#1e2a3a">
+    <link rel="manifest" href="manifest.webmanifest">
+
+    <!-- Estilos de la aplicación -->
+    <link rel="stylesheet" href="styles.css">
+
+</head>
+<body>
+
+    <!-- Contenedor principal de la aplicación -->
+    <div class="app-container">
+        <!-- Encabezado con título, enlace de volver y badges de pasos -->
+        <div class="step-header">
+            <div class="step-header-top">
+                <div class="step-title" id="appTitle">📄 Generador Inteligente de CV</div>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                    <a href="index.html" class="back-link" id="backLink">← Volver al inicio</a>
+                    <label for="langSelector" id="langLabel" style="color:white;font-size:0.8rem;font-weight:600;">Idioma</label>
+                    <select id="langSelector" aria-label="Idioma / Language" style="padding:6px 8px;border-radius:8px;border:1px solid #94a3b8;font-size:0.8rem;">
+                        <option value="es">ES</option>
+                        <option value="en">EN</option>
+                    </select>
+                </div>
+            </div>
+            <!-- Los badges se generan dinámicamente desde script.js (updateIndicator) -->
+            <div class="step-indicator" id="stepIndicator"></div>
+        </div>
+
+        <!-- Zona de contenido: cada paso inyecta su HTML aquí -->
+        <div class="step-content" id="stepContent"></div>
+
+    </div>
+
+    <!--
+        Configuración de plantillas disponibles.
+        Este script define window.cvTemplatesList con el listado
+        de plantillas (id, nombre, icono) que el usuario puede elegir.
+        Debe cargarse ANTES que script.js.
+    -->
+    <script src="templates/config.js"></script>
+
+    
+    <script src="i18n.js"></script>
+
+    <!-- Lógica principal de la aplicación -->
+    <script src="script.js"></script>
+
+</body>
+</html>
