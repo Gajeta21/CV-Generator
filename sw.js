@@ -1,5 +1,5 @@
 // Sin servicios externos: solo se atienden peticiones del mismo origen.
-const CACHE_VERSION = 'cv-generador-v1';
+const CACHE_VERSION = 'cv-generador-v2';
 const STATIC_ASSETS = [
     './',
     './index.html',
@@ -7,6 +7,7 @@ const STATIC_ASSETS = [
     './styles.css',
     './script.js',
     './i18n.js',
+    './qr.js',
     './manifest.webmanifest',
     './templates/config.js',
     './templates/classic.js',

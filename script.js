@@ -249,26 +249,247 @@ const CV_SECTION_LABELS = {
 };
 window.cvSectionIds = CV_SECTION_IDS.slice();
 
-// desconocidos/duplicados y se añaden al final los que falten.
-function normalizeSectionOrder(value){
-    const valid = Array.isArray(value) ? value.filter((id,i,arr)=>CV_SECTION_IDS.includes(id) && arr.indexOf(id)===i) : [];
-    CV_SECTION_IDS.forEach(id=>{ if(!valid.includes(id)) valid.push(id); });
+const CUSTOM_SECTION_ID_RE = /^custom-[a-z0-9_-]+$/i;
+const CUSTOM_SECTION_ID_MAX = 60;
+const CUSTOM_SECTION_TITLE_MAX = 120;
+const CUSTOM_SECTION_ITEM_MAX = 1000;
+const CUSTOM_SECTION_ITEMS_MAX = 60;
+
+function makeCustomSectionId(){
+    return 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+}
+window.makeCustomSectionId = makeCustomSectionId;
+
+function customIdsFrom(data){
+    const list = Array.isArray(data && data.customSections) ? data.customSections : [];
+    const seen = new Set(), out = [];
+    list.forEach(s => {
+        const id = s && typeof s === 'object' && !Array.isArray(s) ? s.id : '';
+        if(typeof id === 'string' && CUSTOM_SECTION_ID_RE.test(id) && id.length <= CUSTOM_SECTION_ID_MAX && !seen.has(id)){
+            seen.add(id); out.push(id);
+        }
+    });
+    return out;
+}
+function normalizeCustomSections(value){
+    if(!Array.isArray(value)) return [];
+    const used = new Set();
+    return value.slice(0, 40).map(s => {
+        if(!s || typeof s !== 'object' || Array.isArray(s)) return null;
+        let id = typeof s.id === 'string' ? s.id.trim() : '';
+        if(!CUSTOM_SECTION_ID_RE.test(id) || id.length > CUSTOM_SECTION_ID_MAX || used.has(id)) id = makeCustomSectionId();
+        used.add(id);
+        const title = typeof s.title === 'string' ? s.title.slice(0, CUSTOM_SECTION_TITLE_MAX) : '';
+        const items = Array.isArray(s.items)
+            ? s.items.filter(v => typeof v === 'string').slice(0, CUSTOM_SECTION_ITEMS_MAX).map(v => v.slice(0, CUSTOM_SECTION_ITEM_MAX))
+            : [];
+        return { id, title, items };
+    }).filter(Boolean);
+}
+window.normalizeCustomSections = normalizeCustomSections;
+
+// desconocidos/duplicados y se añaden al final los que falten. Los ids custom-*
+// solo son válidos si existen entre las secciones del CV que se está normalizando.
+function normalizeSectionOrder(value, data){
+    const validIds = CV_SECTION_IDS.concat(customIdsFrom(data || cvData));
+    const valid = Array.isArray(value) ? value.filter((id,i,arr)=>validIds.includes(id) && arr.indexOf(id)===i) : [];
+    validIds.forEach(id=>{ if(!valid.includes(id)) valid.push(id); });
     return valid;
 }
-function normalizeHiddenSections(value){
-    return Array.isArray(value) ? value.filter((id,i,arr)=>CV_SECTION_IDS.includes(id) && arr.indexOf(id)===i) : [];
+function normalizeHiddenSections(value, data){
+    const validIds = CV_SECTION_IDS.concat(customIdsFrom(data || cvData));
+    return Array.isArray(value) ? value.filter((id,i,arr)=>validIds.includes(id) && arr.indexOf(id)===i) : [];
 }
 // en el orden efectivo; las vacías siguen siendo filtradas por cada plantilla.
 window.getCvSectionOrder = data => {
-    const hidden = normalizeHiddenSections(data?.hiddenSections);
-    return normalizeSectionOrder(data?.sectionOrder).filter(id => !hidden.includes(id));
+    const hidden = normalizeHiddenSections(data?.hiddenSections, data);
+    return normalizeSectionOrder(data?.sectionOrder, data).filter(id => !hidden.includes(id));
 };
-window.renderCvSections = (data, htmlById) => window.getCvSectionOrder(data).map(id => htmlById[id] || '').join('');
+window.renderCvSections = (data, htmlById) => window.getCvSectionOrder(data).map(id => {
+    if(/^custom-/.test(id)) return window.renderCustomSections(data, id);
+    return (htmlById && htmlById[id]) || '';
+}).join('');
+
+// Devuelve HTML escapado. Con onlyId se usa desde renderCvSections para colocar
+// cada sección en su posición exacta dentro del pipe compartido de plantillas.
+window.renderCustomSections = function(data, onlyId){
+    const sections = normalizeCustomSections(data && data.customSections);
+    return window.getCvSectionOrder(data).filter(id => /^custom-/.test(id) && (!onlyId || id === onlyId)).map(id => {
+        const sec = sections.find(s => s.id === id);
+        if(!sec || !sec.title.trim()) return '';
+        const bullets = sec.items.filter(v => v.trim()).map(v => `<li>${window.escapeHtml(v)}</li>`).join('');
+        if(!bullets) return '';
+        return `<section class="cv-section custom-section" data-custom-id="${window.escapeHtml(sec.id)}"><h2>${window.escapeHtml(sec.title)}</h2><ul>${bullets}</ul></section>`;
+    }).join('');
+};
+
+window.addCustomSection = function(title){
+    if(!Array.isArray(cvData.customSections)) cvData.customSections = [];
+    const sec = {
+        id: makeCustomSectionId(),
+        title: typeof title === 'string' ? title.slice(0, CUSTOM_SECTION_TITLE_MAX) : '',
+        items: []
+    };
+    cvData.customSections.push(sec);
+    cvData.sectionOrder = normalizeSectionOrder(cvData.sectionOrder, cvData);
+    const store = window.cvStoreApi && window.cvStoreApi.getStore && window.cvStoreApi.getStore();
+    if(store && window.cvStoreApi.save) window.cvStoreApi.save();
+    return sec;
+};
+
+// ==================== 3b. PREFERENCIAS VISUALES POR CV ====================
+// Las preferencias viven en el entry del store v2 (cvStore.cvs[id].prefs), no en
+// cvData. Así cambiar el estilo no altera los datos escritos por el usuario ni
+// la validación/importación de las 10 secciones.
+const CV_PREF_DEFAULTS = Object.freeze({ accent: '#3b82f6', font: 'sistema', density: 'normal', photoShape: 'circulo', paper: 'A4' });
+const CV_FONT_CHOICES = ['sistema', 'serif', 'sans', 'mono'];
+const CV_DENSITY_CHOICES = ['compacta', 'normal', 'aireada'];
+const CV_PHOTO_SHAPE_CHOICES = ['circulo', 'redondeado', 'cuadrado'];
+const CV_PAPER_CHOICES = ['A4', 'Carta'];
+const CV_FONT_STACKS = {
+    sistema: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    sans: 'Arial, Helvetica, sans-serif',
+    mono: '"Courier New", Courier, monospace'
+};
+const CV_DENSITY_SCALES = { compacta: '0.85', normal: '1', aireada: '1.2' };
+const CV_PHOTO_RADIUS = { circulo: '50%', redondeado: '14%', cuadrado: '0' };
+const CV_PREF_LABELS = {
+    sistema: 'Sistema', serif: 'Serif', sans: 'Sans', mono: 'Mono',
+    compacta: 'Compacta', normal: 'Normal', aireada: 'Aireada',
+    circulo: 'Círculo', redondeado: 'Cuadrado redondeado', cuadrado: 'Cuadrado',
+    A4: 'A4', Carta: 'Carta'
+};
+// Regex estricta (3 o 6 hexadecimales): nunca se interpola en HTML ni en SVG.
+function normalizeAccent(value){
+    const s = typeof value === 'string' ? value.trim() : '';
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s.toLowerCase() : CV_PREF_DEFAULTS.accent;
+}
+function normalizeCvPrefs(value){
+    const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const pick = (key, choices) => choices.includes(raw[key]) ? raw[key] : CV_PREF_DEFAULTS[key];
+    return {
+        accent: normalizeAccent(raw.accent),
+        font: pick('font', CV_FONT_CHOICES),
+        density: pick('density', CV_DENSITY_CHOICES),
+        photoShape: pick('photoShape', CV_PHOTO_SHAPE_CHOICES),
+        paper: pick('paper', CV_PAPER_CHOICES)
+    };
+}
+window.cvPrefDefaults = { ...CV_PREF_DEFAULTS };
+window.cvPrefChoices = { fonts: CV_FONT_CHOICES.slice(), densities: CV_DENSITY_CHOICES.slice(), photoShapes: CV_PHOTO_SHAPE_CHOICES.slice(), papers: CV_PAPER_CHOICES.slice() };
+window.cvPrefLabels = { ...CV_PREF_LABELS };
+window.normalizeCvPrefs = normalizeCvPrefs;
+window.normalizeAccentColor = normalizeAccent;
+
+// Aplica las variables CSS al raíz de .cv-preview. Con los valores por defecto
+// se ELIMINA la variable inline para no sobrescribir el acento/tipografía/radio
+// propios de cada plantilla: así sus var(..., fallback) siguen
+// funcionando. Las claves crudas sí se escriben siempre en data-*/--cv-*-key.
+window.applyCvPrefs = function(prefs, rootEl){
+    const p = normalizeCvPrefs(prefs);
+    const root = rootEl || document.querySelector('.cv-preview') || document.getElementById('livePreview');
+    if(root && root.style && typeof root.style.setProperty === 'function'){
+        const setVar = (name, value, esDefault) => {
+            if(esDefault && typeof root.style.removeProperty === 'function') root.style.removeProperty(name);
+            else root.style.setProperty(name, value);
+        };
+        setVar('--cv-accent', p.accent, p.accent === CV_PREF_DEFAULTS.accent);
+        setVar('--cv-font', CV_FONT_STACKS[p.font], p.font === CV_PREF_DEFAULTS.font);
+        setVar('--cv-density', CV_DENSITY_SCALES[p.density], p.density === CV_PREF_DEFAULTS.density);
+        setVar('--cv-photo-shape', CV_PHOTO_RADIUS[p.photoShape], p.photoShape === CV_PREF_DEFAULTS.photoShape);
+        root.style.setProperty('--cv-font-key', p.font);
+        root.style.setProperty('--cv-density-key', p.density);
+        root.style.setProperty('--cv-photo-shape-key', p.photoShape);
+        if(root.setAttribute){
+            root.setAttribute('data-font', p.font);
+            root.setAttribute('data-density', p.density);
+            root.setAttribute('data-photo-shape', p.photoShape);
+            root.setAttribute('data-paper', p.paper === 'Carta' ? 'letter' : 'a4');
+        }
+    }
+    if(typeof document !== 'undefined' && document.body && document.body.setAttribute){
+        document.body.setAttribute('data-cv-paper', p.paper === 'Carta' ? 'letter' : 'a4');
+    }
+    // @page dinámico: regla propia, posterior a styles.css, sin tocar CSS.
+    if(typeof document !== 'undefined' && document.head){
+        let style = document.getElementById('cvPaperPageStyle');
+        if(!style){ style = document.createElement('style'); style.id = 'cvPaperPageStyle'; document.head.appendChild(style); }
+        const css = `@page { size: ${p.paper === 'Carta' ? 'Letter' : 'A4'}; margin: 12mm; }`;
+        if(style.textContent !== css) style.textContent = css;
+    }
+    return p;
+};
+
+// Estimación orientativa: altura renderizada frente a la altura útil de la página.
+// Nunca bloquea la impresión.
+window.estimatePages = function(previewEl){
+    const preview = previewEl || document.getElementById('livePreview') || document.querySelector('.cv-preview');
+    const counter = document.getElementById('pageCounter');
+    const paper = (typeof window.getCvPrefs === 'function' ? window.getCvPrefs() : CV_PREF_DEFAULTS).paper;
+    const pxPerPage = paper === 'Carta' ? 1056 : 1123;
+    const height = preview ? (Number(preview.scrollHeight) || Number(preview.offsetHeight) || 0) : 0;
+    const pages = height > 0 ? Math.max(1, Math.ceil(height / Math.round(pxPerPage * 0.92))) : 1;
+    if(counter && typeof counter.textContent === 'string'){
+        const txt = `≈ ${pages} ${window.tr(pages === 1 ? 'página' : 'páginas')} (${window.tr('orientativo')})`;
+        if(counter.textContent !== txt) counter.textContent = txt;
+    }
+    return pages;
+};
+
+// ==================== 3c. CARTA, POSTULACIONES Y PLANTILLA POR CV ====================
+// Estos datos viven en el entry del almacén, igual que prefs: editarlos no
+// modifica ninguna de las 10 secciones escritas por el usuario.
+const LETTER_TEMPLATES = ['formal', 'corta'];
+const LETTER_LIMITS = { destinatario: 120, ciudad: 80, fecha: 60, cuerpo: 12000 };
+const APP_STATUSES = ['Enviada', 'Entrevista', 'Rechazada', 'Aceptada'];
+const APP_LIMITS = { empresa: 120, puesto: 120, fecha: 60, enlace: 500, notas: 500 };
+const CV_TEMPLATE_FALLBACK = 'classic';
+
+function textField(value, max){ return typeof value === 'string' ? value.slice(0, max) : ''; }
+function normalizeLetter(value){
+    const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    return {
+        destinatario: textField(raw.destinatario, LETTER_LIMITS.destinatario),
+        ciudad: textField(raw.ciudad, LETTER_LIMITS.ciudad),
+        fecha: textField(raw.fecha, LETTER_LIMITS.fecha),
+        cuerpo: textField(raw.cuerpo, LETTER_LIMITS.cuerpo),
+        plantilla: LETTER_TEMPLATES.includes(raw.plantilla) ? raw.plantilla : LETTER_TEMPLATES[0],
+        actualizado: typeof raw.actualizado === 'string' ? raw.actualizado.slice(0, 40) : ''
+    };
+}
+function normalizeApplications(value){
+    if(!Array.isArray(value)) return [];
+    const used = new Set();
+    return value.slice(0, 200).map(a => {
+        if(!a || typeof a !== 'object' || Array.isArray(a)) return null;
+        let id = typeof a.id === 'string' ? a.id.trim().slice(0, 60) : '';
+        if(!id || used.has(id)) id = 'app_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        used.add(id);
+        return {
+            id,
+            empresa: textField(a.empresa, APP_LIMITS.empresa),
+            puesto: textField(a.puesto, APP_LIMITS.puesto),
+            fecha: textField(a.fecha, APP_LIMITS.fecha),
+            estado: APP_STATUSES.includes(a.estado) ? a.estado : APP_STATUSES[0],
+            enlace: textField(a.enlace, APP_LIMITS.enlace),
+            notas: textField(a.notas, APP_LIMITS.notas)
+        };
+    }).filter(Boolean);
+}
+function normalizeCvTemplate(value){
+    return typeof value === 'string' && /^[a-z0-9_-]{1,40}$/.test(value) ? value : CV_TEMPLATE_FALLBACK;
+}
+window.normalizeLetter = normalizeLetter;
+window.normalizeApplications = normalizeApplications;
+window.normalizeCvTemplate = normalizeCvTemplate;
+window.letterTemplates = LETTER_TEMPLATES.slice();
+window.appStatuses = APP_STATUSES.slice();
 
 let cvData = {
     personal: { fullName: '', jobTitle: '', birthDate: '', address: '', mobilePhone: '', homePhone: '', email: '', linkedin: '', website: '', availability: '', facebook: '', instagram: '', github: '', photoDataURL: '', profileSummary: '' },
     workExperiences: [], educationList: [], references: [], achievements: [], projects: [], publications: [], skills: [], languages: [], certifications: [],
-    sectionOrder: CV_SECTION_IDS.slice(), hiddenSections: []
+    sectionOrder: CV_SECTION_IDS.slice(), hiddenSections: [], customSections: []
 };
 
 // ==================== 4. CONFIGURACIÓN DE LISTAS DINÁMICAS (con placeholders en español) ====================
@@ -390,7 +611,7 @@ function createEmptyCvData(){
         workExperiences: [{ ...listConfigs.work.defaultItem }],
         educationList: [{ ...listConfigs.edu.defaultItem }],
         references: [], achievements: [], projects: [], publications: [], skills: [], languages: [], certifications: [],
-        sectionOrder: CV_SECTION_IDS.slice(), hiddenSections: []
+        sectionOrder: CV_SECTION_IDS.slice(), hiddenSections: [], customSections: []
     };
 }
 
@@ -444,16 +665,19 @@ function createEmptyCvData(){
         if(!target.projects) target.projects = [];
         if(!target.publications) target.publications = [];
         ['skills','languages','certifications'].forEach(k=>{ if(!target[k]) target[k]=[]; });
+        target.customSections = normalizeCustomSections(target.customSections);
         if(target.personal.profileSummary===undefined) target.personal.profileSummary='';
         if(target.personal.jobTitle===undefined) target.personal.jobTitle='';
         if(target.personal.photoDataURL===undefined) target.personal.photoDataURL='';
         ['linkedin','website','availability'].forEach(k=>{ if(target.personal[k]===undefined) target.personal[k]=''; });
         target.personal.availability = normalizeAvailability(target.personal.availability);
         if(Array.isArray(target.references)) target.references.forEach(r=>{ if(r && typeof r === 'object' && r.email===undefined) r.email=''; });
-        target.sectionOrder = normalizeSectionOrder(target.sectionOrder);
-        target.hiddenSections = normalizeHiddenSections(target.hiddenSections);
+        target.sectionOrder = normalizeSectionOrder(target.sectionOrder, target);
+        target.hiddenSections = normalizeHiddenSections(target.hiddenSections, target);
     }
-    window.migrateCvData = () => migrate(cvData);
+    // Sin argumento migra el CV activo; con uno, migra ese objeto (se usa al
+    // añadir un CV importado sin tocar el estado global).
+    window.migrateCvData = target => migrate(target || cvData);
 
     // S1: `raw` son siempre los datos del CV; `meta` aporta nombre/paso/fecha del entry v2.
     function makeEntry(raw, fallbackName, meta){
@@ -472,12 +696,21 @@ function createEmptyCvData(){
             name: cleanName(meta?.name ?? raw?.name, fallbackName),
             data,
             currentStep: clampStep(meta?.currentStep ?? raw?.currentStep),
-            updatedAt: typeof updatedAt === 'string' ? updatedAt : new Date().toISOString()
+            updatedAt: typeof updatedAt === 'string' ? updatedAt : new Date().toISOString(),
+            // Migración aditiva; los datos del entry se reparan sin tocar
+            // ninguna de las secciones escritas por el usuario.
+            prefs: normalizeCvPrefs(meta?.prefs ?? raw?.prefs),
+            letter: normalizeLetter(meta?.letter ?? raw?.letter),
+            applications: normalizeApplications(meta?.applications ?? raw?.applications),
+            template: normalizeCvTemplate(meta?.template ?? raw?.template)
         };
     }
     function freshStore(){
         const id = makeId();
-        return { schemaVersion: SCHEMA_VERSION, activeId: id, cvs: { [id]: { name:'Mi CV', data: createEmptyCvData(), currentStep:0, updatedAt:new Date().toISOString() } } };
+        return { schemaVersion: SCHEMA_VERSION, activeId: id, cvs: { [id]: {
+            name:'Mi CV', data: createEmptyCvData(), currentStep:0, updatedAt:new Date().toISOString(),
+            prefs: normalizeCvPrefs(), letter: normalizeLetter(), applications: [], template: CV_TEMPLATE_FALLBACK
+        } } };
     }
     // Migra en memoria: el valor anterior solo se sustituye cuando setItem termina bien.
     function normalizeStore(raw){
@@ -514,7 +747,13 @@ function createEmptyCvData(){
         const payload = { schemaVersion: SCHEMA_VERSION, activeId: cvStore.activeId, cvs: {} };
         Object.keys(cvStore.cvs).forEach(id => {
             const e = cvStore.cvs[id];
-            payload.cvs[id] = { name: e.name, data: e.data, currentStep: e.currentStep };
+            payload.cvs[id] = {
+                name: e.name, data: e.data, currentStep: e.currentStep,
+                prefs: normalizeCvPrefs(e.prefs),
+                letter: normalizeLetter(e.letter),
+                applications: normalizeApplications(e.applications),
+                template: normalizeCvTemplate(e.template)
+            };
             if(conTimestamps) payload.cvs[id].updatedAt = e.updatedAt;
         });
         return payload;
@@ -545,6 +784,56 @@ function createEmptyCvData(){
     }
     function undoLast(){ const action = undoStack.pop(); if(typeof updateUndoButton === 'function') updateUndoButton(); return action; }
 
+    // API pública de preferencias del CV activo (entry-level, no cvData).
+    window.getCvPrefs = () => {
+        const entry = cvStore && cvStore.cvs[cvStore.activeId];
+        return normalizeCvPrefs(entry ? entry.prefs : null);
+    };
+    window.setCvPref = partial => {
+        const entry = cvStore && cvStore.cvs[cvStore.activeId];
+        if(!entry) return normalizeCvPrefs();
+        const prev = normalizeCvPrefs(entry.prefs);
+        const patch = partial && typeof partial === 'object' && !Array.isArray(partial) ? partial : {};
+        const next = normalizeCvPrefs(Object.assign({}, prev, patch));
+        entry.prefs = next;
+        const preview = document.getElementById('livePreview') || document.querySelector('.cv-preview');
+        window.applyCvPrefs(next, preview); // también actualiza body/@page fuera del paso 9
+        if(preview) window.estimatePages(preview);
+        save(); // persistencia inmediata; el autoguardado sigue detectando cambios
+        return next;
+    };
+
+    window.getCvLetter = () => normalizeLetter((cvStore && cvStore.cvs[cvStore.activeId] || {}).letter);
+    window.setCvLetter = partial => {
+        const entry = cvStore && cvStore.cvs[cvStore.activeId];
+        if(!entry) return normalizeLetter();
+        const prev = normalizeLetter(entry.letter);
+        const patch = partial && typeof partial === 'object' && !Array.isArray(partial) ? partial : {};
+        const next = normalizeLetter(Object.assign({}, prev, patch, { actualizado: new Date().toISOString() }));
+        entry.letter = next;
+        save();
+        return next;
+    };
+    window.getActiveApplications = () => normalizeApplications((cvStore && cvStore.cvs[cvStore.activeId] || {}).applications);
+    window.setActiveApplications = list => {
+        const entry = cvStore && cvStore.cvs[cvStore.activeId];
+        if(!entry) return [];
+        entry.applications = normalizeApplications(list);
+        save();
+        return entry.applications;
+    };
+    window.getCvTemplate = id => {
+        const key = id || (cvStore && cvStore.activeId);
+        return normalizeCvTemplate(cvStore && cvStore.cvs[key] && cvStore.cvs[key].template);
+    };
+    window.setCvTemplate = id => {
+        const entry = cvStore && cvStore.cvs[cvStore.activeId];
+        if(!entry) return CV_TEMPLATE_FALLBACK;
+        entry.template = normalizeCvTemplate(id);
+        save();
+        return entry.template;
+    };
+
     const saved = load();
     if(saved && typeof saved === 'object' && !Array.isArray(saved)){
         if(saved.schemaVersion !== undefined && saved.schemaVersion !== 1 && saved.schemaVersion !== SCHEMA_VERSION){
@@ -568,6 +857,10 @@ function createEmptyCvData(){
         save, sync: syncActiveCv, makeId, cleanName, pushSnapshot,
         normalizeStore, makeEntry,
         normalizeData: data => { migrate(data); return data; },
+        normalizePrefs: normalizeCvPrefs,
+        prefsDefaults: { ...CV_PREF_DEFAULTS },
+        normalizeLetter, normalizeApplications, normalizeCvTemplate,
+        emptyLetter: () => normalizeLetter(),
         emptyData: createEmptyCvData,
         registerUndo, undoLast,
         getUndoCount: () => undoStack.length,
@@ -667,6 +960,11 @@ function createEmptyCvData(){
 
 // ==================== 7. NAVEGACIÓN Y RENDERIZADO PRINCIPAL ====================
 let currentStep = clampStep(window.cvStoreApi.getInitialStep()), totalSteps = 10, selectedTemplate = 'classic', loadedTemplates = {};
+(function initSelectedTemplate(){
+    const store = window.cvStoreApi.getStore();
+    const entry = store && store.cvs[store.activeId];
+    selectedTemplate = normalizeCvTemplate(entry && entry.template);
+})();
 const completedSteps = new Set();
 for(let i=0; i<currentStep; i++) completedSteps.add(i);
 const stepIndicator = document.getElementById('stepIndicator'), stepContent = document.getElementById('stepContent');
@@ -767,7 +1065,7 @@ function renderPersonalStep(){
 
     const store = window.cvStoreApi.getStore();
     const cvOptions = Object.keys(store.cvs).map(id => `<option value="${window.escapeHtml(id)}" ${id===store.activeId?'selected':''}>${window.escapeHtml(store.cvs[id].name)}</option>`).join('');
-    stepContent.innerHTML = `<h2 style="margin-bottom:1rem;" tabindex="-1">${window.tr('📝 Datos Personales')}</h2><div class="cv-manager" role="group" aria-label="${window.tr('Gestión de CV')}"><div class="cv-manager-row"><div class="form-group cv-select-group"><label for="cvSelector">${window.tr('CV activo')}</label><select id="cvSelector">${cvOptions}</select></div><button type="button" id="newCvBtn" class="secondary">${window.tr('➕ Nuevo CV')}</button><button type="button" id="duplicateCvBtn" class="secondary">${window.tr('⧉ Duplicar CV')}</button><button type="button" id="renameCvBtn" class="secondary">${window.tr('✏️ Renombrar')}</button><button type="button" id="deleteCvBtn" class="danger" style="background:#dc2626;">${window.tr('🗑️ Eliminar CV')}</button><button type="button" id="undoBtn" class="secondary undo-btn" disabled>${window.tr('↶ Deshacer último cambio')}</button><span id="undoStatus" class="visually-hidden" role="status" aria-live="polite" data-undo-status></span></div></div><div style="display:flex;justify-content:space-between;gap:0.8rem;margin-bottom:1.5rem;flex-wrap:wrap;"><button id="resetDataBtn" class="danger" style="background:#dc2626;">${window.tr('🗑️ Borrar datos del CV actual')}</button><div style="display:flex;gap:0.5rem;"><button id="exportDataBtn">${window.tr('💾 Exportar')}</button><label for="importFileInput" class="visually-hidden">${window.tr('📂 Cargar')}</label><button type="button" id="importDataBtn" class="import-btn" aria-label="${window.tr('Cargar CV desde archivo')}">${window.tr('📂 Cargar')}</button><input type="file" id="importFileInput" accept=".json" style="display:none;"></div></div><div class="form-grid">${fieldsHtml}<div class="form-group" style="grid-column:1/-1;"><label for="profileSummary">${window.tr('Resumen profesional / Perfil')}</label><textarea id="profileSummary" rows="3" placeholder="Breve descripción de tu perfil profesional...">${window.escapeHtml(p.profileSummary||'')}</textarea></div><div class="form-group"><label for="photoUpload">${window.tr('📸 Foto')}</label><input type="file" id="photoUpload" accept="image/jpeg,image/png"><img id="photoPreview" class="photo-preview" alt="${window.tr('Vista previa de tu foto de perfil')}" src="${window.escapeHtml(p.photoDataURL||window.defaultAvatarUrl(p.fullName, '3b82f6'))}"><button type="button" id="removePhotoBtn" class="secondary remove-photo-btn">${window.tr('🗑️ Quitar foto')}</button></div></div><div class="nav-buttons"><button class="secondary" disabled>${window.tr('◀ Anterior')}</button><button id="nextStepBtn">${window.tr('Continuar ➤')}</button></div>`;
+    stepContent.innerHTML = `<h2 style="margin-bottom:1rem;" tabindex="-1">${window.tr('📝 Datos Personales')}</h2><div class="cv-manager" role="group" aria-label="${window.tr('Gestión de CV')}"><div class="cv-manager-row"><div class="form-group cv-select-group"><label for="cvSelector">${window.tr('CV activo')}</label><select id="cvSelector">${cvOptions}</select></div><button type="button" id="newCvBtn" class="secondary">${window.tr('➕ Nuevo CV')}</button><button type="button" id="duplicateCvBtn" class="secondary">${window.tr('⧉ Duplicar CV')}</button><button type="button" id="renameCvBtn" class="secondary">${window.tr('✏️ Renombrar')}</button><button type="button" id="deleteCvBtn" class="danger" style="background:#dc2626;">${window.tr('🗑️ Eliminar CV')}</button><button type="button" id="undoBtn" class="secondary undo-btn" disabled>${window.tr('↶ Deshacer último cambio')}</button><span id="undoStatus" class="visually-hidden" role="status" aria-live="polite" data-undo-status></span></div></div><div style="display:flex;justify-content:space-between;gap:0.8rem;margin-bottom:1.5rem;flex-wrap:wrap;"><button id="resetDataBtn" class="danger" style="background:#dc2626;">${window.tr('🗑️ Borrar datos del CV actual')}</button><button type="button" id="loadSampleBtn" class="secondary">${window.tr('✨ Cargar ejemplo')}</button><div style="display:flex;gap:0.5rem;align-items:flex-end;flex-wrap:wrap;"><button id="exportDataBtn">${window.tr('💾 Exportar')}</button><button type="button" id="exportAllBtn">${window.tr('💾 Exportar todos')}</button>${importModeHtml()}<label for="importFileInput" class="visually-hidden">${window.tr('📂 Cargar')}</label><button type="button" id="importDataBtn" class="import-btn" aria-label="${window.tr('Cargar CV desde archivo')}">${window.tr('📂 Cargar')}</button><input type="file" id="importFileInput" accept=".json" style="display:none;"></div></div><div class="form-grid">${fieldsHtml}<div class="form-group" style="grid-column:1/-1;"><label for="profileSummary">${window.tr('Resumen profesional / Perfil')}</label><textarea id="profileSummary" rows="3" placeholder="Breve descripción de tu perfil profesional...">${window.escapeHtml(p.profileSummary||'')}</textarea></div><div class="form-group"><label for="photoUpload">${window.tr('📸 Foto')}</label><input type="file" id="photoUpload" accept="image/jpeg,image/png"><img id="photoPreview" class="photo-preview" alt="${window.tr('Vista previa de tu foto de perfil')}" src="${window.escapeHtml(p.photoDataURL||window.defaultAvatarUrl(p.fullName, '3b82f6'))}"><button type="button" id="removePhotoBtn" class="secondary remove-photo-btn">${window.tr('🗑️ Quitar foto')}</button></div></div><div class="nav-buttons"><button class="secondary" disabled>${window.tr('◀ Anterior')}</button><button id="nextStepBtn">${window.tr('Continuar ➤')}</button></div>`;
 
     fields.forEach(f => {
         document.getElementById(f.id)?.addEventListener('input', e => {
@@ -797,8 +1095,25 @@ function renderPersonalStep(){
         const preview = document.getElementById('photoPreview'); if(preview) preview.src = window.defaultAvatarUrl(cvData.personal.fullName, '3b82f6');
         window.refreshCompletion();
     });
+    // La forma de foto elegida también se refleja en la miniatura del paso 0.
+    // Con el default se retira el inline (deja el estilo original de la plantilla).
+    const thumb = document.getElementById('photoPreview');
+    if(thumb && thumb.style){
+        const forma = window.getCvPrefs().photoShape;
+        if(forma === CV_PREF_DEFAULTS.photoShape && typeof thumb.style.removeProperty === 'function'){
+            thumb.style.removeProperty('border-radius');
+            thumb.style.removeProperty('--cv-photo-shape');
+        } else {
+            const radius = CV_PHOTO_RADIUS[forma];
+            thumb.style.borderRadius = radius;
+            thumb.style.setProperty('--cv-photo-shape', radius);
+        }
+    }
     document.getElementById('resetDataBtn')?.addEventListener('click', resetAllData);
+    document.getElementById('loadSampleBtn')?.addEventListener('click', () => window.loadSampleData());
     document.getElementById('exportDataBtn')?.addEventListener('click', exportData);
+    document.getElementById('exportAllBtn')?.addEventListener('click', window.exportAllCvs);
+    wireImportMode();
     document.getElementById('importFileInput')?.addEventListener('change', importData);
     document.getElementById('importDataBtn')?.addEventListener('click',()=>document.getElementById('importFileInput')?.click());
     document.getElementById('cvSelector')?.addEventListener('change', e => switchCv(e.target.value));
@@ -978,6 +1293,38 @@ function exportData(){
     alert('✅ Datos exportados.');
     api.save();
 }
+// Exporta la colección completa en el mismo formato v2 que se usa al guardar.
+window.exportAllCvs = function(){
+    api.sync();
+    const store = api.getStore();
+    const payload = { schemaVersion: SCHEMA_VERSION, activeId: store.activeId, cvs: JSON.parse(JSON.stringify(store.cvs)) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+    a.download = 'todos_mis_cv.json';
+    a.click();
+    if(URL.revokeObjectURL) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    alert(window.tr('✅ Todos los CV exportados.'));
+    api.save();
+    return payload;
+};
+
+// El modo de importación se recuerda durante la sesión por si el archivo se
+// carga desde el paso 9, donde el selector también está disponible.
+let importMode = 'replace';
+function importModeHtml(){
+    return `<div class="form-group import-mode-group"><label for="importMode">${window.tr('Modo de importación')}</label><select id="importMode"><option value="replace" ${importMode === 'replace' ? 'selected' : ''}>${window.tr('Reemplazar')}</option><option value="merge" ${importMode === 'merge' ? 'selected' : ''}>${window.tr('Fusionar')}</option></select></div>`;
+}
+function wireImportMode(){
+    const sel = document.getElementById('importMode');
+    if(!sel) return;
+    sel.value = importMode;
+    sel.addEventListener('change', e => { importMode = e.target.value === 'merge' ? 'merge' : 'replace'; });
+}
+function getImportMode(){
+    const sel = document.getElementById('importMode');
+    if(sel && (sel.value === 'merge' || sel.value === 'replace')) return sel.value;
+    return importMode === 'merge' ? 'merge' : 'replace';
+}
 
 // Solo se exportan los datos escritos por el usuario; los encabezados son fijos
 // y están en español para que el formato sea estable con cualquier idioma de la UI.
@@ -1112,10 +1459,11 @@ window.descargarDoc = descargarDoc;
 // Acepta el formato v1 (un solo CV) y el v2 (CV activo o varios CV).
 function unwrapImport(imp){
     if(!imp || typeof imp !== 'object' || Array.isArray(imp)) return null;
-    if(imp.schemaVersion === undefined || imp.schemaVersion === 1) return { mode:'data', data:imp };
+    const meta = { prefs: imp.prefs, letter: imp.letter, applications: imp.applications, template: imp.template };
+    if(imp.schemaVersion === undefined || imp.schemaVersion === 1) return Object.assign({ mode:'data', data:imp }, meta);
     if(imp.schemaVersion !== SCHEMA_VERSION) return null;
     if(imp.data && typeof imp.data === 'object' && !Array.isArray(imp.data)){
-        return { mode:'data', data:imp.data, name:imp.name, step:imp.currentStep };
+        return Object.assign({ mode:'data', data:imp.data, name:imp.name, step:imp.currentStep }, meta);
     }
     if(imp.cvs && typeof imp.cvs === 'object' && !Array.isArray(imp.cvs)){
         const ids = Object.keys(imp.cvs);
@@ -1144,11 +1492,18 @@ function cleanImportedData(imp){
     for(const key of importCollections){ if(imp[key]!==undefined) clean[key] = imp[key]; }
     if(Array.isArray(imp.sectionOrder)) clean.sectionOrder = imp.sectionOrder.slice();
     if(Array.isArray(imp.hiddenSections)) clean.hiddenSections = imp.hiddenSections.slice();
+    clean.customSections = normalizeCustomSections(imp.customSections);
     return clean;
 }
 function captureActiveState(){
     api.sync();
-    return { id: api.getStore().activeId, data: JSON.parse(JSON.stringify(cvData)), step: currentStep };
+    const store = api.getStore(), entry = store.cvs[store.activeId];
+    return {
+        id: store.activeId, data: JSON.parse(JSON.stringify(cvData)), step: currentStep,
+        letter: normalizeLetter(entry && entry.letter),
+        applications: normalizeApplications(entry && entry.applications),
+        template: normalizeCvTemplate(entry && entry.template)
+    };
 }
 function captureWholeStore(){
     api.sync();
@@ -1160,8 +1515,20 @@ function restoreDataState(before){
     if(store.cvs[before.id]){
         store.activeId = before.id;
         cvData = store.cvs[before.id].data;
-        Object.assign(cvData, before.data);
+        // Reemplazo profundo: quitar claves añadidas después del snapshot y
+        // copiar los valores del snapshot con clon profundo (no Object.assign).
+        Object.keys(cvData).forEach(k => {
+            if(!Object.prototype.hasOwnProperty.call(before.data, k)) delete cvData[k];
+        });
+        Object.keys(before.data).forEach(k => {
+            cvData[k] = JSON.parse(JSON.stringify(before.data[k]));
+        });
         currentStep = clampStep(before.step);
+        const entry = store.cvs[before.id];
+        if(before.letter !== undefined) entry.letter = normalizeLetter(before.letter);
+        if(before.applications !== undefined) entry.applications = normalizeApplications(before.applications);
+        if(before.template !== undefined) entry.template = normalizeCvTemplate(before.template);
+        selectedTemplate = normalizeCvTemplate(entry.template);
     }
     seedCompletedSteps(); atsOfferText=''; renderCurrentStep(); api.save(); window.refreshCompletion();
 }
@@ -1186,6 +1553,64 @@ function finalizeDataChange(message){
     atsOfferText=''; completedSteps.clear(); currentStep=0;
     renderCurrentStep(); alert(message); api.save(); window.refreshCompletion();
 }
+
+// Las importaciones en modo fusión añaden entradas nuevas: nunca reutilizan un
+// id del archivo y renombran los CV cuyo nombre ya existe en la colección.
+function freshImportedId(cvs){
+    let id = api.makeId();
+    while(Object.prototype.hasOwnProperty.call(cvs, id)) id = api.makeId();
+    return id;
+}
+function uniqueImportedName(base, nombres){
+    const existing = Array.isArray(nombres) ? nombres.slice()
+        : Object.keys(nombres || {}).map(k => nombres[k] && nombres[k].name);
+    let nombre = api.cleanName(base, 'CV importado');
+    if(!existing.includes(nombre)) return nombre;
+    for(let n = 2; n < 1000; n++){
+        const sufijo = ` (${n})`;
+        const candidato = nombre.slice(0, Math.max(1, 60 - sufijo.length)) + sufijo;
+        if(!existing.includes(candidato)) return candidato;
+    }
+    return `${nombre.slice(0, 48)} (${Date.now().toString(36)})`.slice(0, 60);
+}
+function makeImportedEntry(name, data, meta, fallbackName){
+    const m = meta && typeof meta === 'object' ? meta : {};
+    const d = data && typeof data === 'object' ? data : {};
+    const pick = key => m[key] !== undefined ? m[key] : d[key];
+    return {
+        name: api.cleanName(name, fallbackName),
+        data,
+        currentStep: clampStep(m.step),
+        updatedAt: new Date().toISOString(),
+        prefs: normalizeCvPrefs(pick('prefs')),
+        letter: normalizeLetter(pick('letter')),
+        applications: normalizeApplications(pick('applications')),
+        template: normalizeCvTemplate(pick('template'))
+    };
+}
+function prepareStoreEntries(entriesObj){
+    const list = [];
+    for(const id of Object.keys(entriesObj)){
+        const raw = entriesObj[id];
+        const datos = raw && typeof raw === 'object' ? unwrapDefectiveCvData(raw.data) : null;
+        if(!raw || typeof raw !== 'object' || !datos || typeof datos !== 'object' || !validateImportData(datos)) return null;
+        list.push({
+            sourceId: id,
+            name: api.cleanName(raw.name, 'Mi CV'),
+            data: cleanImportedData(datos),
+            meta: { step: raw.currentStep, prefs: raw.prefs, letter: raw.letter, applications: raw.applications, template: raw.template }
+        });
+    }
+    return list;
+}
+function finishMerge(message){
+    const store = api.getStore();
+    if(!Object.prototype.hasOwnProperty.call(store.cvs, store.activeId)) store.activeId = Object.keys(store.cvs)[0];
+    api.save();
+    renderCurrentStep();
+    window.refreshCompletion();
+    alert(message);
+}
 function importData(e){
     const file = e.target.files[0];
     if(!file) return;
@@ -1195,39 +1620,76 @@ function importData(e){
             const payload = unwrapImport(JSON.parse(ev.target.result));
             if(!payload){ alert('❌ Formato incorrecto.'); e.target.value=''; return; }
             const store = api.getStore();
+            const modo = getImportMode();
             if(payload.mode === 'data'){
                 const datos = unwrapDefectiveCvData(payload.data);
                 if(!validateImportData(datos)){ alert('❌ Formato incorrecto.'); e.target.value=''; return; }
-                const before = captureActiveState();
-                registerDataUndo('importar datos', before);
-                Object.assign(cvData, cleanImportedData(datos));
-                window.migrateCvData();
-                if(payload.name !== undefined) store.cvs[before.id].name = api.cleanName(payload.name, store.cvs[before.id].name);
-                finalizeDataChange('✅ Datos importados.');
-            } else {
-                const entries = {};
-                for(const id of Object.keys(payload.entries)){
-                    const raw = payload.entries[id];
-                    const datos = raw && typeof raw === 'object' ? unwrapDefectiveCvData(raw.data) : null;
-                    if(!raw || typeof raw !== 'object' || !datos || typeof datos !== 'object' || !validateImportData(datos)){
-                        alert('❌ Formato incorrecto.'); e.target.value=''; return;
-                    }
-                    entries[id] = {
-                        name: api.cleanName(raw.name, 'Mi CV'),
-                        data: cleanImportedData(datos),
-                        currentStep: clampStep(raw.currentStep),
-                        updatedAt: new Date().toISOString()
-                    };
+                if(modo === 'merge'){
+                    const before = captureWholeStore();
+                    const id = freshImportedId(store.cvs);
+                    const nombreBase = payload.name !== undefined ? payload.name
+                        : (datos.personal && typeof datos.personal.fullName === 'string' ? datos.personal.fullName : '');
+                    const data = Object.assign(api.emptyData(), cleanImportedData(datos));
+                    window.migrateCvData(data);
+                    const nombres = Object.keys(store.cvs).map(k => store.cvs[k] && store.cvs[k].name);
+                    const nombre = uniqueImportedName(nombreBase, nombres);
+                    store.cvs[id] = makeImportedEntry(nombre, data, {
+                        step: payload.step,
+                        prefs: payload.prefs !== undefined ? payload.prefs : datos.prefs,
+                        letter: payload.letter !== undefined ? payload.letter : datos.letter,
+                        applications: payload.applications !== undefined ? payload.applications : datos.applications,
+                        template: payload.template !== undefined ? payload.template : datos.template
+                    }, 'CV importado');
+                    api.registerUndo('fusionar CV importado', () => restoreImportStore(before, [id]));
+                    finishMerge('✅ CV añadido a tu colección.');
+                } else {
+                    const before = captureActiveState();
+                    registerDataUndo('importar datos', before);
+                    Object.assign(cvData, cleanImportedData(datos));
+                    window.migrateCvData();
+                    const importedPrefs = payload.prefs !== undefined ? payload.prefs : datos.prefs;
+                    if(importedPrefs !== undefined) store.cvs[before.id].prefs = normalizeCvPrefs(importedPrefs);
+                    store.cvs[before.id].letter = normalizeLetter(payload.letter !== undefined ? payload.letter : datos.letter);
+                    store.cvs[before.id].applications = normalizeApplications(payload.applications !== undefined ? payload.applications : datos.applications);
+                    store.cvs[before.id].template = normalizeCvTemplate(payload.template !== undefined ? payload.template : datos.template);
+                    selectedTemplate = normalizeCvTemplate(store.cvs[before.id].template);
+                    if(payload.name !== undefined) store.cvs[before.id].name = api.cleanName(payload.name, store.cvs[before.id].name);
+                    finalizeDataChange('✅ Datos importados.');
                 }
-                const before = captureWholeStore();
-                const importedIds = Object.keys(entries); // copia estable: store.cvs apunta al mismo objeto
-                api.registerUndo('importar CV', () => restoreImportStore(before, importedIds));
-                store.cvs = entries;
-                store.activeId = Object.prototype.hasOwnProperty.call(entries, payload.activeId) ? payload.activeId : Object.keys(entries)[0];
-                cvData = store.cvs[store.activeId].data;
-                currentStep = clampStep(store.cvs[store.activeId].currentStep);
-                seedCompletedSteps();
-                alert('✅ Datos importados.'); api.save(); renderCurrentStep(); window.refreshCompletion();
+            } else {
+                const preparados = prepareStoreEntries(payload.entries);
+                if(!preparados){ alert('❌ Formato incorrecto.'); e.target.value=''; return; }
+                if(modo === 'merge'){
+                    const before = captureWholeStore();
+                    const importedIds = [];
+                    const nombres = Object.keys(store.cvs).map(k => store.cvs[k] && store.cvs[k].name);
+                    preparados.forEach(item => {
+                        const id = freshImportedId(store.cvs);
+                        const nombre = uniqueImportedName(item.name, nombres);
+                        nombres.push(nombre);
+                        const data = Object.assign(api.emptyData(), item.data);
+                        window.migrateCvData(data);
+                        store.cvs[id] = makeImportedEntry(nombre, data, item.meta, 'Mi CV');
+                        importedIds.push(id);
+                    });
+                    api.registerUndo('fusionar CV', () => restoreImportStore(before, importedIds));
+                    finishMerge('✅ CV añadidos a tu colección.');
+                } else {
+                    const entries = {};
+                    preparados.forEach(item => {
+                        entries[item.sourceId] = makeImportedEntry(item.name, item.data, item.meta, 'Mi CV');
+                    });
+                    const before = captureWholeStore();
+                    const importedIds = Object.keys(entries); // copia estable: store.cvs apunta al mismo objeto
+                    api.registerUndo('importar CV', () => restoreImportStore(before, importedIds));
+                    store.cvs = entries;
+                    store.activeId = Object.prototype.hasOwnProperty.call(entries, payload.activeId) ? payload.activeId : Object.keys(entries)[0];
+                    cvData = store.cvs[store.activeId].data;
+                    currentStep = clampStep(store.cvs[store.activeId].currentStep);
+                    selectedTemplate = normalizeCvTemplate(store.cvs[store.activeId].template);
+                    seedCompletedSteps();
+                    alert('✅ Datos importados.'); api.save(); renderCurrentStep(); window.refreshCompletion();
+                }
             }
         } catch(err){ alert('❌ Error al leer archivo.'); }
         e.target.value = '';
@@ -1241,6 +1703,52 @@ function resetAllData(){
     Object.assign(cvData, createEmptyCvData());
     finalizeDataChange('✅ Datos del CV eliminados. Puedes deshacerlo con «Deshacer último cambio».');
 }
+
+// CV ficticio completo. Datos inventados, sin red ni servicios externos.
+function buildSampleCvData(){
+    return {
+        personal: {
+            fullName: 'Ana García López', jobTitle: 'Desarrolladora de Software', birthDate: '',
+            address: 'Calle Falsa 123, Madrid, España', mobilePhone: '+34612345678', homePhone: '',
+            email: 'ana.garcia@ejemplo.com', linkedin: 'https://linkedin.com/in/anagarcia',
+            website: 'https://ejemplo.com', availability: 'Remoto', facebook: '', instagram: '', github: 'https://github.com/anagarcia',
+            photoDataURL: '', profileSummary: 'Desarrolladora full stack con más de 8 años de experiencia creando aplicaciones web accesibles y escalables. Enfocada en mejorar la experiencia de usuario y la calidad del código.'
+        },
+        workExperiences: [
+            { jobTitle: 'Desarrolladora Frontend Senior', company: 'Acme Tech', startDate: 'Ene 2021', endDate: 'Actualidad', description: 'Lideré la migración a componentes reutilizables y reduce los tiempos de carga en un 35%. Colaboré con diseño y producto en 12 lanzamientos.' },
+            { jobTitle: 'Desarrolladora Web', company: 'Soluciones Delta', startDate: 'Jun 2018', endDate: 'Dic 2020', description: 'Implementé APIs REST y paneles de análisis que aumentaron la productividad del equipo en un 20%.' }
+        ],
+        educationList: [
+            { study: 'Grado en Ingeniería Informática', institution: 'Universidad Complutense de Madrid', periodStart: '2014', periodEnd: '2018', status: 'finalizado', duration: '4 años', description: 'Proyecto final sobre accesibilidad web y renderizado de interfaces.' }
+        ],
+        references: [
+            { name: 'Juan Pérez', phone: '+34600000001', relation: 'Ex jefe', email: 'juan@ejemplo.com' }
+        ],
+        achievements: ['Reduje un 35% el tiempo de carga de la aplicación principal', 'Mentoricé a 4 desarrolladores junior durante dos años'],
+        projects: [
+            { name: 'Panel de Analítica Local', description: 'Herramienta para visualizar métricas sin enviar datos a servidores externos.', technologies: 'JavaScript, CSS, Node.js', url: 'https://github.com/anagarcia/panel' }
+        ],
+        publications: [],
+        skills: ['JavaScript', 'TypeScript', 'React', 'Accesibilidad web', 'SQL', 'Git'],
+        languages: [
+            { name: 'Español', level: 'Nativo' }, { name: 'Inglés', level: 'Avanzado (C1)' },
+            { name: 'Francés', level: 'Intermedio (B1)' }, { name: 'Portugués', level: 'Básico (A2)' }
+        ],
+        certifications: [
+            { name: 'Certificación en Accesibilidad Web', institution: 'W3C', date: '2023', url: 'https://ejemplo.com/certificacion' }
+        ],
+        sectionOrder: CV_SECTION_IDS.slice(), hiddenSections: [], customSections: []
+    };
+}
+window.loadSampleData = function(){
+    if(!confirm('⚠️ ¿Cargar un CV de ejemplo? Se reemplazarán los datos del CV activo. Podrás recuperarlos con «Deshacer último cambio».')) return false;
+    const before = captureActiveState();
+    registerDataUndo('cargar ejemplo', before);
+    Object.assign(cvData, buildSampleCvData());
+    window.migrateCvData();
+    finalizeDataChange('✅ CV de ejemplo cargado. Puedes deshacerlo con «Deshacer último cambio».');
+    return true;
+};
 
 function actualizarBotonDeshacer(){
     const count = api.getUndoCount(), label = api.getUndoLabel();
@@ -1270,6 +1778,7 @@ function switchCv(id){
     store.activeId = id;
     cvData = store.cvs[id].data;
     currentStep = clampStep(store.cvs[id].currentStep);
+    selectedTemplate = normalizeCvTemplate(store.cvs[id].template);
     atsOfferText = '';
     seedCompletedSteps();
     renderCurrentStep();
@@ -1284,7 +1793,11 @@ function createNewCv(){
     const respuesta = prompt('Nombre del nuevo CV:', sugerido);
     if(respuesta === null) return;
     const id = api.makeId();
-    store.cvs[id] = { name: api.cleanName(respuesta, base), data: api.emptyData(), currentStep: 0, updatedAt: new Date().toISOString() };
+    store.cvs[id] = {
+        name: api.cleanName(respuesta, base), data: api.emptyData(), currentStep: 0,
+        updatedAt: new Date().toISOString(), prefs: normalizeCvPrefs(),
+        letter: normalizeLetter(), applications: [], template: CV_TEMPLATE_FALLBACK
+    };
     switchCv(id);
 }
 function duplicateCv(){
@@ -1297,7 +1810,11 @@ function duplicateCv(){
         name: api.cleanName(respuesta, sugerido),
         data: JSON.parse(JSON.stringify(cvData)),
         currentStep: clampStep(currentStep),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        prefs: normalizeCvPrefs(actual.prefs),
+        letter: normalizeLetter(actual.letter),
+        applications: normalizeApplications(actual.applications),
+        template: normalizeCvTemplate(actual.template)
     };
     switchCv(id);
 }
@@ -1321,6 +1838,7 @@ function deleteCv(){
     store.activeId = siguiente;
     cvData = store.cvs[siguiente].data;
     currentStep = clampStep(store.cvs[siguiente].currentStep);
+    selectedTemplate = normalizeCvTemplate(store.cvs[siguiente].template);
     atsOfferText = '';
     seedCompletedSteps();
     api.registerUndo('eliminar CV', () => {
@@ -1330,6 +1848,7 @@ function deleteCv(){
         store.activeId = id;
         cvData = store.cvs[id].data;
         currentStep = clampStep(store.cvs[id].currentStep);
+        selectedTemplate = normalizeCvTemplate(store.cvs[id].template);
         seedCompletedSteps(); atsOfferText=''; renderCurrentStep(); api.save(); window.refreshCompletion();
     });
     renderCurrentStep();
@@ -1337,6 +1856,183 @@ function deleteCv(){
 }
 
 window.cvManager = { createNewCv, duplicateCv, renameCv, deleteCv, switchCv, undoLastChange, getStore: api.getStore };
+
+// ==================== 10c. COMPARTIR: VCARD Y QR LOCAL ====================
+// Datos de contacto en un formato estándar y código QR dibujado en el equipo.
+// Ninguna de las dos acciones envía información a un servicio externo.
+function vcardEscape(value){
+    return String(value === undefined || value === null ? '' : value)
+        .replace(/\\/g, '\\\\')
+        .replace(/\r\n|\r|\n/g, '\\n')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,');
+}
+function vcardUrl(value){
+    const s = typeof value === 'string' ? value.trim() : '';
+    return /^https?:\/\/\S+$/i.test(s) ? s : '';
+}
+window.buildVCard = function(entry){
+    const source = entry && typeof entry === 'object' ? entry : cvData;
+    const d = source && source.data && typeof source.data === 'object' && source.data.personal ? source.data : source;
+    const p = d && d.personal && typeof d.personal === 'object' ? d.personal : {};
+    const val = key => typeof p[key] === 'string' ? p[key].trim() : '';
+    const fullName = val('fullName');
+    const palabras = fullName.split(/\s+/).filter(Boolean);
+    const nombre = palabras.shift() || '';
+    const apellidos = palabras.join(' ');
+    const works = Array.isArray(d && d.workExperiences) ? d.workExperiences : [];
+    const primera = works.find(w => w && typeof w === 'object'
+        && (String(w.jobTitle || '').trim() || String(w.company || '').trim())) || {};
+    const titulo = String(primera.jobTitle || '').trim() || String(primera.company || '').trim() || val('jobTitle');
+    const campo = (key, value) => value ? `${key}:${vcardEscape(value)}` : '';
+    const linkedin = vcardUrl(val('linkedin'));
+    const website = vcardUrl(val('website'));
+    const lineas = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        'N:' + [vcardEscape(apellidos), vcardEscape(nombre), '', '', ''].join(';'),
+        campo('FN', fullName),
+        campo('TITLE', titulo),
+        campo('TEL;TYPE=CELL', val('mobilePhone')),
+        campo('TEL;TYPE=HOME', val('homePhone')),
+        campo('EMAIL;TYPE=INTERNET', val('email')),
+        val('address') ? 'ADR;TYPE=HOME:;;' + vcardEscape(val('address')) + ';;;;' : '',
+        campo('URL', linkedin),
+        campo('URL', website),
+        'END:VCARD'
+    ];
+    return lineas.filter(Boolean).join('\r\n');
+};
+function vcardFileBase(entry){
+    const source = entry && typeof entry === 'object' ? entry : cvData;
+    const d = source && source.data && typeof source.data === 'object' && source.data.personal ? source.data : source;
+    const p = d && d.personal && typeof d.personal === 'object' ? d.personal : {};
+    const nombre = String(p.fullName || '').trim().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '');
+    return nombre || 'contacto';
+}
+window.downloadVCard = function(entry){
+    api.sync();
+    const texto = window.buildVCard(entry || cvData);
+    const blob = new Blob([texto], { type: 'text/vcard' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${vcardFileBase(entry)}.vcf`;
+    a.click();
+    if(URL.revokeObjectURL) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    alert('✅ vCard descargado.');
+    return texto;
+};
+
+const QR_SIZE = 220;
+let qrSvgCache = '';
+let qrTimer = null;
+function qrDefaultText(){
+    const p = (cvData && cvData.personal && typeof cvData.personal === 'object') ? cvData.personal : {};
+    const web = vcardUrl(typeof p.website === 'string' ? p.website : '');
+    if(web) return web;
+    const linkedin = vcardUrl(typeof p.linkedin === 'string' ? p.linkedin : '');
+    if(linkedin) return linkedin;
+    const email = typeof p.email === 'string' ? p.email.trim() : '';
+    if(email && email.includes('@')) return `mailto:${email}`;
+    const phone = typeof p.mobilePhone === 'string' ? p.mobilePhone.trim() : '';
+    if(phone) return `tel:${phone.replace(/[^\d+]/g, '')}`;
+    return typeof p.fullName === 'string' && p.fullName.trim() ? p.fullName.trim() : 'CV';
+}
+const QR_BYTE_LIMIT = 271;
+function utf8ByteLength(text){
+    if(typeof TextEncoder === 'function') return new TextEncoder().encode(String(text)).length;
+    let bytes = 0;
+    for(const ch of String(text)){
+        const cp = ch.codePointAt(0);
+        bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    }
+    return bytes;
+}
+// El codificador local de site/qr.js expone window.makeQrSvg; si no está
+// cargado, el panel muestra un aviso en lugar de depender de un servicio externo.
+function makeQrMarkup(text){
+    if(typeof window.makeQrSvg !== 'function') return '';
+    try{
+        const svg = window.makeQrSvg(text, QR_SIZE);
+        return typeof svg === 'string' && svg.trim() ? svg.trim() : '';
+    } catch(e){ return ''; }
+}
+function renderQrPreview(){
+    const preview = document.getElementById('qrPreview');
+    if(!preview) return '';
+    const input = document.getElementById('qrText');
+    const texto = (input && typeof input.value === 'string' ? input.value.trim() : '') || qrDefaultText();
+    const boton = document.getElementById('downloadQrBtn');
+    if(utf8ByteLength(texto) > QR_BYTE_LIMIT){
+        qrSvgCache = '';
+        preview.setAttribute('role','status');
+        preview.textContent = window.tr('⚠️ El texto del QR es demasiado largo (máximo 271 bytes). Acórtalo para generarlo.');
+        if(boton) boton.disabled = true;
+        if(input && typeof input.setAttribute === 'function') input.setAttribute('aria-invalid','true');
+        return '';
+    }
+    if(input && typeof input.removeAttribute === 'function') input.removeAttribute('aria-invalid');
+    const svg = makeQrMarkup(texto);
+    if(!svg){
+        qrSvgCache = '';
+        preview.setAttribute('role','status');
+        preview.textContent = window.tr('⚠️ Generador de QR no disponible. Puedes descargar el vCard.');
+        if(boton) boton.disabled = true;
+        return '';
+    }
+    if(boton) boton.disabled = false;
+    preview.setAttribute('role','img');
+    preview.setAttribute('aria-label', `${window.tr('Código QR de contacto')}: ${texto}`);
+    if(/^<svg[\s>]/i.test(svg)){
+        if(preview.innerHTML !== svg) preview.innerHTML = svg;
+    } else if(/^data:image\/svg\+xml/i.test(svg)){
+        let img = preview.querySelector('img');
+        if(!img || img.parentNode !== preview){ preview.innerHTML = ''; img = document.createElement('img'); preview.appendChild(img); }
+        img.setAttribute('src', svg);
+        img.setAttribute('alt', texto);
+    } else {
+        preview.textContent = svg;
+    }
+    qrSvgCache = svg;
+    return svg;
+}
+function downloadQrSvg(){
+    const svg = qrSvgCache || renderQrPreview();
+    if(!svg){ alert('⚠️ No se pudo generar el QR.'); return false; }
+    const esDatos = /^data:image\/svg\+xml/i.test(svg);
+    const href = esDatos ? svg : URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = 'contacto_qr.svg';
+    a.click();
+    if(!esDatos && URL.revokeObjectURL) setTimeout(() => URL.revokeObjectURL(href), 1000);
+    alert('✅ QR descargado en SVG.');
+    return true;
+}
+window.downloadQrSvg = downloadQrSvg;
+function sharePanelHtml(){
+    return `<section id="sharePanel" aria-labelledby="sharePanelTitle">
+        <h3 id="sharePanelTitle" style="margin-bottom:0.5rem;">${window.tr('📇 Compartir contacto')}</h3>
+        <p>${window.tr('Descarga tus datos de contacto como vCard o genera un QR en tu navegador.')}</p>
+        <div class="form-group"><label for="qrText">${window.tr('Texto del QR')}</label><input id="qrText" type="text" maxlength="271" value="${window.escapeHtml(qrDefaultText())}"></div>
+        <div id="qrPreview" role="img" aria-label="${window.tr('Código QR de contacto')}"></div>
+        <div class="nav-buttons">
+            <button type="button" id="downloadVcfBtn">${window.tr('📇 Descargar vCard (.vcf)')}</button>
+            <button type="button" id="downloadQrBtn">${window.tr('🔲 Descargar QR (SVG)')}</button>
+        </div>
+    </section>`;
+}
+function wireSharePanel(){
+    if(!document.getElementById('sharePanel')) return;
+    const input = document.getElementById('qrText');
+    renderQrPreview();
+    input?.addEventListener('input', () => {
+        if(qrTimer) clearTimeout(qrTimer);
+        qrTimer = setTimeout(() => { qrTimer = null; renderQrPreview(); }, 120);
+    });
+    document.getElementById('downloadVcfBtn')?.addEventListener('click', () => window.downloadVCard());
+    document.getElementById('downloadQrBtn')?.addEventListener('click', downloadQrSvg);
+}
 
 // Heurística 100 % local: no hay peticiones de red ni servicios externos.
 // La puntuación es orientativa: no representa el parseo de ningún ATS real.
@@ -1633,6 +2329,438 @@ function updateAtsAnalysis(){
     if(detail.innerHTML !== html) detail.innerHTML = html;
 }
 
+// ==================== 10b. CARTA, SECCIONES, POSTULACIONES Y COMPARADOR ====================
+const LETTER_LABELS = { formal: 'Formal (3 párrafos)', corta: 'Corta (1 párrafo)' };
+function letterValue(v){ return typeof v === 'string' ? v.trim() : ''; }
+
+// Texto fijo con datos del CV: ninguna rama depende de campos opcionales.
+function buildLetterBody(plantilla, cv){
+    const d = cv && typeof cv === 'object' ? cv : cvData;
+    const p = (d && d.personal && typeof d.personal === 'object') ? d.personal : {};
+    const nombre = letterValue(p.fullName), puesto = letterValue(p.jobTitle);
+    const works = Array.isArray(d && d.workExperiences) ? d.workExperiences : [];
+    const first = works.find(w => w && typeof w === 'object' && (letterValue(w.jobTitle) || letterValue(w.company))) || {};
+    const empresa = letterValue(first.company);
+    const cargo = letterValue(first.jobTitle) || empresa;
+    const skills = (Array.isArray(d && d.skills) ? d.skills : []).filter(v => typeof v === 'string' && v.trim()).slice(0, 4);
+    const contacto = [letterValue(p.email), letterValue(p.mobilePhone)].filter(Boolean).join(' / ');
+    const rol = puesto || cargo;
+    const presentacion = `${nombre ? `Mi nombre es ${nombre}${puesto ? ` y soy ${puesto}` : ''}. ` : ''}Por medio de esta carta deseo presentar mi candidatura${rol ? ` al puesto de ${rol}` : ''}${empresa ? ` en ${empresa}` : ''}.`;
+    const experiencia = cargo
+        ? `En mi experiencia como ${cargo}${empresa ? ` en ${empresa}` : ''} he desarrollado responsabilidades y proyectos que me han permitido crecer profesionalmente y aportar resultados concretos al equipo.`
+        : 'He desarrollado mi trayectoria profesional con dedicación, aprendiendo a trabajar en equipo y a afrontar nuevos retos con responsabilidad.';
+    const habilidades = skills.length
+        ? `Entre mis habilidades destacan ${skills.join(', ')}, que aplico para resolver problemas y mejorar los procesos de trabajo.`
+        : 'Cuento con habilidades de comunicación, organización y aprendizaje continuo que me permiten adaptarme con rapidez a nuevos entornos.';
+    const cierre = contacto
+        ? `Adjunto mi currículum para su revisión y quedo a su disposición para ampliar cualquier información a través de ${contacto}. Agradezco de antemano la oportunidad de participar en el proceso de selección.`
+        : 'Adjunto mi currículum para su revisión y agradezco de antemano la oportunidad de participar en el proceso de selección.';
+    return plantilla === 'corta' ? `${presentacion} ${habilidades} ${cierre}` : [presentacion, `${experiencia} ${habilidades}`, cierre].join('\n\n');
+}
+
+window.buildLetter = function(plantilla, cv, letter){
+    const kind = LETTER_TEMPLATES.includes(plantilla) ? plantilla : 'formal';
+    const d = cv && typeof cv === 'object' ? cv : cvData;
+    const l = normalizeLetter(letter || (d && d.letter) || window.getCvLetter());
+    const p = (d && d.personal && typeof d.personal === 'object') ? d.personal : {};
+    const cuerpo = letterValue(l.cuerpo) || buildLetterBody(kind, d);
+    const partes = [];
+    const encabezado = [letterValue(l.destinatario), [letterValue(l.ciudad), letterValue(l.fecha)].filter(Boolean).join(', ')].filter(Boolean);
+    if(encabezado.length) partes.push(encabezado.join('\n'));
+    partes.push(letterValue(l.destinatario) ? `Estimado/a ${letterValue(l.destinatario)}:` : 'Estimado/a:');
+    partes.push(cuerpo);
+    partes.push(`Atentamente,${letterValue(p.fullName) ? `\n${letterValue(p.fullName)}` : ''}`);
+    return partes.join('\n\n');
+};
+
+function buildLetterMarkdown(){ return '## Carta de presentación\n\n' + window.buildLetter().trim() + '\n'; }
+function avisarCarta(copiado){ alert(copiado ? '✅ Carta copiada al portapapeles.' : '⚠️ No se pudo copiar automáticamente.'); }
+window.copiarCartaMarkdown = function(){
+    const texto = buildLetterMarkdown();
+    if(typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function'){
+        const ok = copiarFallback(texto); avisarCarta(ok); return ok;
+    }
+    try {
+        const promesa = navigator.clipboard.writeText(texto);
+        if(promesa && typeof promesa.then === 'function') return promesa.then(() => avisarCarta(true), () => avisarCarta(copiarFallback(texto)));
+        avisarCarta(true); return true;
+    } catch(e){ const ok = copiarFallback(texto); avisarCarta(ok); return ok; }
+};
+window.descargarCartaDoc = function(){
+    const nombre = letterValue(cvData.personal && cvData.personal.fullName) || 'carta';
+    const cuerpo = window.buildLetter().split('\n').filter(l => l.trim()).map(l => `<p>${window.escapeHtml(l)}</p>`).join('');
+    const html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Carta de presentación</title>'
+        + '<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1e293b;line-height:1.5;}</style>'
+        + '</head><body>' + cuerpo + '</body></html>';
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${nombre.replace(/\s+/g, '_')}_carta.doc`;
+    a.click();
+    alert('✅ Carta descargada como documento Word (.doc).');
+};
+
+function actualizarLetterPreview(){
+    const prev = document.getElementById('letterPreview');
+    if(!prev) return;
+    const texto = window.buildLetter();
+    if(prev.textContent !== texto) prev.textContent = texto;
+}
+let estadoImpresionCarta = null;
+let temporizadorCarta = null;
+function restaurarImpresionCarta(){
+    if(!estadoImpresionCarta) return; // idempotente: afterprint + temporizador + clics repetidos
+    estadoImpresionCarta = null;
+    window.clearTimeout(temporizadorCarta);
+    temporizadorCarta = null;
+    window.removeEventListener('afterprint', restaurarImpresionCarta);
+    if(document.body && document.body.classList) document.body.classList.remove('printing-letter');
+}
+function prepararImpresionCarta(){
+    if(!document.body || !document.body.classList) return false;
+    if(!estadoImpresionCarta){ // guardia reentrante: solo se registra una vez
+        estadoImpresionCarta = true;
+        window.addEventListener('afterprint', restaurarImpresionCarta);
+    }
+    document.body.classList.add('printing-letter');
+    window.clearTimeout(temporizadorCarta);
+    temporizadorCarta = window.setTimeout(restaurarImpresionCarta, 1500);
+    return true;
+}
+window.printLetter = function(){
+    actualizarLetterPreview();
+    if(!prepararImpresionCarta()) return false;
+    try { window.print(); }
+    catch(e){ restaurarImpresionCarta(); return false; }
+    return true;
+};
+function ensureLetterSeed(){
+    const l = window.getCvLetter();
+    if(l.cuerpo.trim()) return;
+    const p = cvData.personal || {};
+    const conDatos = letterValue(p.fullName) || letterValue(p.jobTitle)
+        || (Array.isArray(cvData.workExperiences) && cvData.workExperiences.some(w => w && typeof w === 'object' && (letterValue(w.jobTitle) || letterValue(w.company))));
+    if(conDatos) window.setCvLetter({ cuerpo: buildLetterBody(l.plantilla, cvData) });
+}
+function letterPanelHtml(){
+    ensureLetterSeed();
+    const l = window.getCvLetter();
+    const opts = LETTER_TEMPLATES.map(t => `<option value="${t}" ${l.plantilla === t ? 'selected' : ''}>${window.tr(LETTER_LABELS[t])}</option>`).join('');
+    return `<section id="letterPanel" class="letter-panel" aria-labelledby="letterPanelTitle">
+        <h3 id="letterPanelTitle" style="margin-bottom:0.5rem;">${window.tr('✉️ Carta de presentación')}</h3>
+        <p style="font-size:0.85rem;color:#475569;margin-bottom:0.75rem;">${window.tr('Genera una carta con tus datos y edítala libremente antes de guardar.')}</p>
+        <div class="form-grid">
+            <div class="form-group"><label for="letterDest">${window.tr('Destinatario')}</label><input id="letterDest" type="text" maxlength="120" value="${window.escapeHtml(l.destinatario)}" placeholder="${window.tr('Ej: Departamento de Recursos Humanos')}"></div>
+            <div class="form-group"><label for="letterCity">${window.tr('Ciudad')}</label><input id="letterCity" type="text" maxlength="80" value="${window.escapeHtml(l.ciudad)}" placeholder="${window.tr('Ej: Madrid')}"></div>
+            <div class="form-group"><label for="letterDate">${window.tr('Fecha')}</label><input id="letterDate" type="text" maxlength="60" value="${window.escapeHtml(l.fecha)}" placeholder="Ej: 29/11/2026"></div>
+            <div class="form-group"><label for="letterTemplate">${window.tr('Plantilla de carta')}</label><select id="letterTemplate">${opts}</select></div>
+            <div class="form-group" style="grid-column:1/-1;"><label for="letterBody">${window.tr('Cuerpo de la carta')}</label><textarea id="letterBody" rows="8" maxlength="12000">${window.escapeHtml(l.cuerpo)}</textarea></div>
+        </div>
+        <div class="nav-buttons letter-actions" style="margin-top:0.75rem;">
+            <button type="button" id="generateLetterBtn" class="secondary">${window.tr('↻ Generar desde mi CV')}</button>
+            <button type="button" id="copyLetterMdBtn">${window.tr('📋 Copiar Markdown')}</button>
+            <button type="button" id="downloadLetterDocBtn">${window.tr('📄 Descargar DOC')}</button>
+            <button type="button" id="printLetterBtn">${window.tr('🖨️ Imprimir carta')}</button>
+        </div>
+        <h4 style="margin:1rem 0 0.5rem;">${window.tr('Vista previa de la carta')}</h4>
+        <pre id="letterPreview" class="letter-preview" tabindex="0" style="white-space:pre-wrap;"></pre>
+    </section>`;
+}
+function wireLetterPanel(){
+    if(!document.getElementById('letterPanel')) return;
+    [['letterDest','destinatario'],['letterCity','ciudad'],['letterDate','fecha'],['letterBody','cuerpo']].forEach(([id,key]) => {
+        document.getElementById(id)?.addEventListener('input', e => {
+            window.setCvLetter({ [key]: e.target.value });
+            actualizarLetterPreview();
+        });
+    });
+    document.getElementById('letterTemplate')?.addEventListener('change', e => {
+        window.setCvLetter({ plantilla: e.target.value });
+        actualizarLetterPreview();
+    });
+    document.getElementById('generateLetterBtn')?.addEventListener('click', () => {
+        const plantilla = document.getElementById('letterTemplate')?.value || 'formal';
+        const cuerpo = buildLetterBody(plantilla, cvData);
+        const body = document.getElementById('letterBody');
+        if(body) body.value = cuerpo;
+        window.setCvLetter({ cuerpo, plantilla });
+        actualizarLetterPreview();
+        body?.focus();
+    });
+    document.getElementById('copyLetterMdBtn')?.addEventListener('click', window.copiarCartaMarkdown);
+    document.getElementById('downloadLetterDocBtn')?.addEventListener('click', window.descargarCartaDoc);
+    document.getElementById('printLetterBtn')?.addEventListener('click', window.printLetter);
+    actualizarLetterPreview();
+}
+
+function reindexCustomIdsInOrder(){
+    const order = normalizeSectionOrder(cvData.sectionOrder, cvData);
+    const pos = order.map((id,i) => /^custom-/.test(id) ? i : -1).filter(i => i >= 0);
+    const ids = cvData.customSections.map(s => s.id);
+    pos.forEach((p,i) => { if(ids[i]) order[p] = ids[i]; });
+    cvData.sectionOrder = order;
+    cvData.hiddenSections = normalizeHiddenSections(cvData.hiddenSections, cvData);
+}
+function customSectionRow(sec, idx, total){
+    const id = window.escapeHtml(sec.id), titulo = window.escapeHtml(sec.title);
+    const titleId = `customTitle_${id}`, itemsId = `customItems_${id}`;
+    return `<li class="custom-section-row" data-custom-id="${id}">
+        <div class="custom-section-header">
+            <div class="form-group"><label for="${titleId}">${window.tr('Título de la sección')}</label><input id="${titleId}" type="text" maxlength="120" data-custom-field="title" data-idx="${idx}" value="${titulo}"></div>
+            <div class="card-controls">
+                <button type="button" class="move-btn" data-custom-move="up" data-idx="${idx}" aria-label="${window.tr('Subir sección')} ${titulo}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="move-btn" data-custom-move="down" data-idx="${idx}" aria-label="${window.tr('Bajar sección')} ${titulo}" ${idx === total - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" class="remove-btn danger" data-custom-remove="${idx}" aria-label="${window.tr('Eliminar sección')} ${titulo}">🗑</button>
+            </div>
+        </div>
+        <div class="form-group"><label for="${itemsId}">${window.tr('Elementos (uno por línea)')}</label><textarea id="${itemsId}" rows="3" data-custom-field="items" data-idx="${idx}">${window.escapeHtml(sec.items.join('\n'))}</textarea></div>
+    </li>`;
+}
+function customSectionsPanelHtml(){
+    const list = normalizeCustomSections(cvData.customSections);
+    return `<section id="customSectionsPanel" aria-labelledby="customSectionsPanelTitle">
+        <h3 id="customSectionsPanelTitle" style="margin-bottom:0.5rem;">${window.tr('📌 Secciones personalizadas')}</h3>
+        <p style="font-size:0.85rem;color:#475569;margin-bottom:0.75rem;">${window.tr('Crea secciones propias y ordénalas en el panel de diseño.')}</p>
+        <ul id="customSectionsList" class="custom-section-list">${list.map((s,i) => customSectionRow(s,i,list.length)).join('')}</ul>
+        <button type="button" id="addCustomSectionBtn" class="add-button">${window.tr('➕ Agregar sección')}</button>
+    </section>`;
+}
+function refreshCustomPanel(rebuildList = true){
+    if(rebuildList){
+        const list = document.getElementById('customSectionsList');
+        if(list){
+            const secs = normalizeCustomSections(cvData.customSections);
+            list.innerHTML = secs.map((s,i) => customSectionRow(s,i,secs.length)).join('');
+        }
+    }
+    renderDesignPanel();
+    updatePreview();
+    updateAtsAnalysis();
+}
+function wireCustomSectionsPanel(){
+    if(!document.getElementById('customSectionsPanel')) return;
+    const list = document.getElementById('customSectionsList');
+    list?.addEventListener('input', e => {
+        const el = e.target.closest('[data-custom-field]');
+        if(!el) return;
+        const i = Number(el.dataset.idx), sec = cvData.customSections[i];
+        if(!sec) return;
+        if(el.dataset.customField === 'title') sec.title = el.value.slice(0, CUSTOM_SECTION_TITLE_MAX);
+        else sec.items = el.value.split('\n').map(v => v.slice(0, CUSTOM_SECTION_ITEM_MAX)).slice(0, CUSTOM_SECTION_ITEMS_MAX);
+        refreshCustomPanel(false);
+    });
+    list?.addEventListener('click', e => {
+        const mv = e.target.closest('[data-custom-move]'), rm = e.target.closest('[data-custom-remove]');
+        if(mv){
+            const i = Number(mv.dataset.idx), j = mv.dataset.customMove === 'up' ? i - 1 : i + 1;
+            if(isNaN(i) || j < 0 || j >= cvData.customSections.length) return;
+            [cvData.customSections[i], cvData.customSections[j]] = [cvData.customSections[j], cvData.customSections[i]];
+            reindexCustomIdsInOrder();
+            refreshCustomPanel();
+            const mismo = list.querySelector(`[data-custom-move="${mv.dataset.customMove}"][data-idx="${j}"]`);
+            const otro = list.querySelector(`[data-custom-move="${mv.dataset.customMove === 'up' ? 'down' : 'up'}"][data-idx="${j}"]`);
+            (mismo && !mismo.disabled ? mismo : otro)?.focus();
+            return;
+        }
+        if(rm){
+            const i = Number(rm.dataset.idx), sec = cvData.customSections[i];
+            if(!sec || !confirm(window.tr('⚠️ ¿Eliminar esta sección personalizada?'))) return;
+            registerDataUndo('eliminar sección personalizada', captureActiveState());
+            cvData.customSections.splice(i, 1);
+            cvData.sectionOrder = cvData.sectionOrder.filter(id => id !== sec.id);
+            cvData.hiddenSections = cvData.hiddenSections.filter(id => id !== sec.id);
+            refreshCustomPanel();
+            window.refreshCompletion();
+            document.getElementById('addCustomSectionBtn')?.focus();
+        }
+    });
+    document.getElementById('addCustomSectionBtn')?.addEventListener('click', () => {
+        registerDataUndo('agregar sección personalizada', captureActiveState());
+        const sec = window.addCustomSection('');
+        refreshCustomPanel();
+        document.getElementById(`customTitle_${sec.id}`)?.focus();
+    });
+}
+
+function applicationsPanelHtml(){
+    return `<section id="applicationsPanel" aria-labelledby="applicationsPanelTitle">
+        <h3 id="applicationsPanelTitle" style="margin-bottom:0.5rem;">${window.tr('📮 Postulaciones')}</h3>
+        <p style="font-size:0.85rem;color:#475569;margin-bottom:0.75rem;">${window.tr('Registra a qué empresas enviaste cada versión de tu CV.')}</p>
+        <div id="applicationStats" class="application-stats" role="status" aria-live="polite"></div>
+        <div class="form-grid">
+            <div class="form-group"><label for="appEmpresa">${window.tr('Empresa')}</label><input id="appEmpresa" type="text" maxlength="120"></div>
+            <div class="form-group"><label for="appPuesto">${window.tr('Puesto')}</label><input id="appPuesto" type="text" maxlength="120"></div>
+            <div class="form-group"><label for="appFecha">${window.tr('Fecha')}</label><input id="appFecha" type="text" maxlength="60"></div>
+            <div class="form-group"><label for="appEstado">${window.tr('Estado')}</label><select id="appEstado">${APP_STATUSES.map(s => `<option value="${s}">${window.tr(s)}</option>`).join('')}</select></div>
+            <div class="form-group" style="grid-column:1/-1;"><label for="appEnlace">${window.tr('Enlace')}</label><input id="appEnlace" type="text" maxlength="500" placeholder="https://..."></div>
+            <div class="form-group" style="grid-column:1/-1;"><label for="appNotas">${window.tr('Notas')}</label><textarea id="appNotas" rows="2" maxlength="500"></textarea></div>
+        </div>
+        <div class="nav-buttons" style="margin-top:0.75rem;">
+            <button type="button" id="addApplicationBtn">${window.tr('➕ Agregar postulación')}</button>
+            <button type="button" id="cancelApplicationBtn" class="secondary" hidden>${window.tr('✖ Cancelar')}</button>
+        </div>
+        <div class="form-group"><label for="applicationStatusFilter">${window.tr('Filtrar por estado')}</label><select id="applicationStatusFilter"><option value="">${window.tr('Todos')}</option>${APP_STATUSES.map(s => `<option value="${s}">${window.tr(s)}</option>`).join('')}</select></div>
+        <ul id="applicationsList" class="applications-list"></ul>
+    </section>`;
+}
+window.renderApplications = function(filter){
+    const apps = normalizeApplications(window.getActiveApplications());
+    const f = typeof filter === 'string' && APP_STATUSES.includes(filter) ? filter : '';
+    const stats = document.getElementById('applicationStats');
+    if(stats){
+        const txt = `${window.tr('Total')}: ${apps.length} · ` + APP_STATUSES.map(s => `${window.tr(s)}: ${apps.filter(a => a.estado === s).length}`).join(' · ');
+        if(stats.textContent !== txt) stats.textContent = txt;
+    }
+    const visibles = f ? apps.filter(a => a.estado === f) : apps;
+    const html = visibles.length ? visibles.map(a => {
+        const enlace = window.safeUrl(a.enlace);
+        const link = enlace ? ` · <a href="${enlace}" target="_blank" rel="noopener noreferrer">${window.tr('Ver oferta')}</a>` : '';
+        const id = window.escapeHtml(a.id);
+        return `<li class="application-row" data-app-id="${id}">
+            <div><strong>${window.escapeHtml(a.empresa) || '—'}</strong> — ${window.escapeHtml(a.puesto) || '—'} (${window.escapeHtml(a.fecha) || '—'})</div>
+            <div>${window.tr('Estado')}: <span class="status-badge" data-status="${window.escapeHtml(a.estado)}">${window.escapeHtml(a.estado)}</span>${link}</div>
+            ${a.notas ? `<div>${window.escapeHtml(a.notas)}</div>` : ''}
+            <div class="card-controls"><button type="button" data-app-edit="${id}">${window.tr('Editar')}</button><button type="button" class="danger" data-app-delete="${id}">🗑 ${window.tr('Eliminar')}</button></div>
+        </li>`;
+    }).join('') : `<li class="ats-hint">${window.tr('Ninguna postulación registrada.')}</li>`;
+    const list = document.getElementById('applicationsList');
+    if(list && list.innerHTML !== html) list.innerHTML = html;
+    return html;
+};
+window.addApplication = function(entry){
+    const store = api.getStore(), active = store && store.cvs[store.activeId];
+    if(!active) return null;
+    const item = normalizeApplications([entry && typeof entry === 'object' ? entry : {}])[0];
+    if(!item) return null;
+    const lista = normalizeApplications(active.applications);
+    lista.push(item);
+    active.applications = lista;
+    api.save();
+    const filtro = document.getElementById('applicationStatusFilter');
+    window.renderApplications(filtro ? filtro.value : '');
+    return item;
+};
+let editingApplicationId = null;
+function resetApplicationForm(){
+    editingApplicationId = null;
+    ['appEmpresa','appPuesto','appFecha','appEnlace','appNotas'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+    const estado = document.getElementById('appEstado'); if(estado) estado.value = APP_STATUSES[0];
+    const add = document.getElementById('addApplicationBtn'); if(add) add.textContent = window.tr('➕ Agregar postulación');
+    const cancel = document.getElementById('cancelApplicationBtn'); if(cancel) cancel.hidden = true;
+}
+function readApplicationForm(){
+    const val = id => document.getElementById(id)?.value || '';
+    return { empresa: val('appEmpresa'), puesto: val('appPuesto'), fecha: val('appFecha'),
+        estado: val('appEstado') || APP_STATUSES[0], enlace: val('appEnlace'), notas: val('appNotas') };
+}
+function wireApplicationsPanel(){
+    if(!document.getElementById('applicationsPanel')) return;
+    const filtro = document.getElementById('applicationStatusFilter');
+    window.renderApplications(filtro ? filtro.value : '');
+    filtro?.addEventListener('change', e => window.renderApplications(e.target.value));
+    document.getElementById('addApplicationBtn')?.addEventListener('click', () => {
+        const store = api.getStore(), active = store.cvs[store.activeId];
+        const lista = normalizeApplications(active.applications);
+        const datos = readApplicationForm();
+        registerDataUndo(editingApplicationId ? 'editar postulación' : 'agregar postulación', captureActiveState());
+        if(editingApplicationId){
+            const i = lista.findIndex(a => a.id === editingApplicationId);
+            if(i >= 0) lista[i] = normalizeApplications([Object.assign({ id: editingApplicationId }, datos)])[0];
+        } else lista.push(normalizeApplications([datos])[0]);
+        active.applications = lista;
+        api.save();
+        resetApplicationForm();
+        window.renderApplications(filtro ? filtro.value : '');
+    });
+    document.getElementById('cancelApplicationBtn')?.addEventListener('click', resetApplicationForm);
+    document.getElementById('applicationsList')?.addEventListener('click', e => {
+        const edit = e.target.closest('[data-app-edit]'), del = e.target.closest('[data-app-delete]');
+        const store = api.getStore(), active = store.cvs[store.activeId];
+        const lista = normalizeApplications(active.applications);
+        if(edit){
+            const a = lista.find(x => x.id === edit.dataset.appEdit);
+            if(!a) return;
+            editingApplicationId = a.id;
+            [['appEmpresa','empresa'],['appPuesto','puesto'],['appFecha','fecha'],['appEnlace','enlace'],['appNotas','notas']].forEach(([id,key]) => { const el = document.getElementById(id); if(el) el.value = a[key]; });
+            const sel = document.getElementById('appEstado'); if(sel) sel.value = a.estado;
+            const add = document.getElementById('addApplicationBtn'); if(add) add.textContent = window.tr('💾 Guardar cambios');
+            const cancel = document.getElementById('cancelApplicationBtn'); if(cancel) cancel.hidden = false;
+            document.getElementById('appEmpresa')?.focus();
+            return;
+        }
+        if(del){
+            const a = lista.find(x => x.id === del.dataset.appDelete);
+            if(!a || !confirm(window.tr('⚠️ ¿Eliminar esta postulación?'))) return;
+            registerDataUndo('eliminar postulación', captureActiveState());
+            active.applications = lista.filter(x => x.id !== a.id);
+            api.save();
+            if(editingApplicationId === a.id) resetApplicationForm();
+            window.renderApplications(filtro ? filtro.value : '');
+        }
+    });
+}
+
+function comparePanelHtml(){
+    const store = api.getStore();
+    const opts = Object.keys(store.cvs).map(id => `<option value="${window.escapeHtml(id)}">${window.escapeHtml(store.cvs[id].name)}</option>`).join('');
+    return `<section id="comparePanel" aria-labelledby="comparePanelTitle">
+        <h3 id="comparePanelTitle" style="margin-bottom:0.5rem;">${window.tr('🔍 Comparador de CV')}</h3>
+        <p style="font-size:0.85rem;color:#475569;margin-bottom:0.75rem;">${window.tr('Compara dos CV guardados antes de decidir cuál enviar.')}</p>
+        <div class="form-grid">
+            <div class="form-group"><label for="compareCvA">${window.tr('CV A')}</label><select id="compareCvA">${opts}</select></div>
+            <div class="form-group"><label for="compareCvB">${window.tr('CV B')}</label><select id="compareCvB">${opts}</select></div>
+        </div>
+        <div class="compare-grid"><div id="compareResult" class="compare-result" aria-live="polite"></div></div>
+    </section>`;
+}
+window.compareCvs = function(idA, idB){
+    const store = api.getStore();
+    const a = store && store.cvs[idA], b = store && store.cvs[idB];
+    const out = document.getElementById('compareResult');
+    if(!a || !b){
+        if(out) out.innerHTML = `<p class="ats-hint">${window.tr('Selecciona dos CV válidos.')}</p>`;
+        return null;
+    }
+    const resume = entry => {
+        const d = entry.data || {};
+        const skills = (Array.isArray(d.skills) ? d.skills : []).filter(v => typeof v === 'string' && v.trim());
+        const languages = (Array.isArray(d.languages) ? d.languages : []).filter(l => l && typeof l === 'object' && l.name)
+            .map(l => `${l.name}${l.level ? ` (${l.level})` : ''}`);
+        return {
+            id: entry === a ? idA : idB, name: entry.name || 'Mi CV',
+            completion: window.calculateCompletion(d), skills, languages,
+            template: normalizeCvTemplate(entry.template),
+            applications: normalizeApplications(entry.applications).length
+        };
+    };
+    const ra = resume(a), rb = resume(b);
+    const definiciones = [
+        { key: 'completion', label: window.tr('Completitud'), va: `${ra.completion}%`, vb: `${rb.completion}%` },
+        { key: 'skills', label: window.tr('Habilidades'), va: ra.skills.join(', ') || '—', vb: rb.skills.join(', ') || '—' },
+        { key: 'languages', label: window.tr('Idiomas'), va: ra.languages.join(', ') || '—', vb: rb.languages.join(', ') || '—' },
+        { key: 'template', label: window.tr('Plantilla'), va: ra.template, vb: rb.template },
+        { key: 'applications', label: window.tr('Postulaciones'), va: String(ra.applications), vb: String(rb.applications) }
+    ];
+    const rows = definiciones.map(d => Object.assign({}, d, { different: d.va !== d.vb }));
+    const celda = (valor, different) => different ? `<strong>${window.escapeHtml(valor)}</strong>` : window.escapeHtml(valor);
+    const html = `<table class="compare-table"><thead><tr><th scope="col">${window.tr('Dato')}</th><th scope="col">${window.escapeHtml(ra.name)}</th><th scope="col">${window.escapeHtml(rb.name)}</th></tr></thead><tbody>`
+        + rows.map(r => `<tr><th scope="row">${window.escapeHtml(r.label)}</th><td>${celda(r.va, r.different)}</td><td>${celda(r.vb, r.different)}</td></tr>`).join('')
+        + '</tbody></table><p class="ats-hint">' + window.tr('Las diferencias aparecen en negrita.') + '</p>';
+    if(out && out.innerHTML !== html) out.innerHTML = html;
+    return { a: ra, b: rb, rows, html, different: rows.filter(r => r.different).length > 0 };
+};
+function wireComparePanel(){
+    if(!document.getElementById('comparePanel')) return;
+    const sa = document.getElementById('compareCvA'), sb = document.getElementById('compareCvB');
+    const ids = Object.keys(api.getStore().cvs);
+    if(sa && ids[0]) sa.value = ids[0];
+    if(sb && ids[1]) sb.value = ids[1];
+    const run = () => window.compareCvs(sa ? sa.value : null, sb ? sb.value : null);
+    sa?.addEventListener('change', run);
+    sb?.addEventListener('change', run);
+    run();
+}
+
 // ==================== 11. VISTA PREVIA Y SELECCIÓN DE PLANTILLA ====================
 // el resto del paso; el foco se restaura en el botón ↑/↓ de la sección movida.
 function renderDesignPanel(){
@@ -1640,7 +2768,8 @@ function renderDesignPanel(){
     if(!list) return;
     const hidden = cvData.hiddenSections;
     list.innerHTML = cvData.sectionOrder.map((id, idx) => {
-        const nombre = window.escapeHtml(window.tr(CV_SECTION_LABELS[id] || id));
+        const custom = /^custom-/.test(id) ? cvData.customSections.find(s => s.id === id) : null;
+        const nombre = window.escapeHtml(custom ? (custom.title || id) : window.tr(CV_SECTION_LABELS[id] || id));
         const checked = hidden.includes(id) ? '' : 'checked';
         const upDisabled = idx===0 ? 'disabled' : '';
         const downDisabled = idx===cvData.sectionOrder.length-1 ? 'disabled' : '';
@@ -1655,10 +2784,59 @@ function renderDesignPanel(){
         </li>`;
     }).join('');
 }
+// Panel de preferencias visuales, generado desde script.js (el HTML no
+// cambia). Las 10 badges de updateIndicator quedan intactas.
+function stylePanelHtml(){
+    const p = window.getCvPrefs();
+    const t = window.tr;
+    // type=color exige 6 dígitos: se expande solo al escribir el value del input.
+    const colorValue = c => /^#[0-9a-f]{3}$/i.test(c) ? '#' + c.slice(1).split('').map(h => h + h).join('') : c;
+    const palette = ['#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#0ea5e9', '#1e293b'];
+    const select = (id, choices, current) => `<select id="${id}">${choices.map(v => `<option value="${v}" ${v === current ? 'selected' : ''}>${window.escapeHtml(t(CV_PREF_LABELS[v] || v))}</option>`).join('')}</select>`;
+    return `<section id="stylePanel" class="style-panel" aria-labelledby="stylePanelTitle">
+        <h3 id="stylePanelTitle" style="margin-bottom:0.5rem;">${t('🎨 Estilo visual')}</h3>
+        <p style="font-size:0.85rem;color:#475569;margin-bottom:0.75rem;">${t('Personaliza color, tipografía, densidad, foto y papel. Se guarda por CV.')}</p>
+        <div class="style-panel-grid">
+            <div class="form-group"><label for="accentColor">${t('Color de acento')}</label><input type="color" id="accentColor" value="${colorValue(p.accent)}"><div class="accent-palette" role="group" aria-label="${t('Paleta de colores')}">${palette.map(c => `<button type="button" class="accent-swatch" data-accent="${c}" style="background:${c}" aria-label="${t('Color')} ${c}"></button>`).join('')}</div></div>
+            <div class="form-group"><label for="fontChoice">${t('Tipografía')}</label>${select('fontChoice', CV_FONT_CHOICES, p.font)}</div>
+            <div class="form-group"><label for="densityChoice">${t('Densidad')}</label>${select('densityChoice', CV_DENSITY_CHOICES, p.density)}</div>
+            <div class="form-group"><label for="photoShapeChoice">${t('Forma de la foto')}</label>${select('photoShapeChoice', CV_PHOTO_SHAPE_CHOICES, p.photoShape)}</div>
+            <div class="form-group"><label for="paperChoice">${t('Tamaño de papel')}</label>${select('paperChoice', CV_PAPER_CHOICES, p.paper)}</div>
+        </div>
+        <p id="pageCounter" class="page-counter" role="status" aria-live="polite">${t('≈ 1 página (orientativo)')}</p>
+    </section>`;
+}
+function wireStylePanel(){
+    const panel = document.getElementById('stylePanel');
+    if(!panel) return;
+    const alCambiar = (id, key) => {
+        const el = document.getElementById(id);
+        if(!el) return;
+        el.addEventListener('change', async e => {
+            window.setCvPref({ [key]: e.target.value });
+            await updatePreview();
+            updateAtsAnalysis();
+        });
+    };
+    alCambiar('accentColor', 'accent');
+    alCambiar('fontChoice', 'font');
+    alCambiar('densityChoice', 'density');
+    alCambiar('photoShapeChoice', 'photoShape');
+    alCambiar('paperChoice', 'paper');
+    panel.querySelectorAll('.accent-swatch').forEach(btn => btn.addEventListener('click', async () => {
+        const color = normalizeAccent(btn.dataset.accent);
+        const input = document.getElementById('accentColor');
+        if(input) input.value = color; // type=color exige 6 dígitos
+        window.setCvPref({ accent: color });
+        await updatePreview();
+        updateAtsAnalysis();
+    }));
+}
+
 async function renderPreviewAndTemplateStep(){
     const templates = window.cvTemplatesList || [];
     if(!templates.length){ stepContent.innerHTML=`<h2 style="margin-bottom:1rem;" tabindex="-1">${window.tr('🎨 Plantilla & Vista Previa')}</h2><div role="alert">${window.tr('Error: No se encontraron plantillas.')}</div>`; return; }
-    stepContent.innerHTML = `<h2 style="margin-bottom:1rem;" tabindex="-1">${window.tr('🎨 Plantilla & Vista Previa')}</h2><div style="display:flex;justify-content:space-between;gap:0.8rem;flex-wrap:wrap;margin-bottom:1rem;"><button type="button" id="importDataBtn2" class="import-btn" aria-label="${window.tr('Cargar CV desde archivo')}">${window.tr('📂 Cargar')}</button><label for="importFile2" class="visually-hidden">${window.tr('📂 Cargar')}</label><input type="file" id="importFile2" accept=".json" style="display:none;"><button id="resetBtn2" class="danger" style="background:#dc2626;">${window.tr('🗑️ Borrar datos del CV actual')}</button><button type="button" id="undoBtn2" class="secondary undo-btn" disabled>${window.tr('↶ Deshacer último cambio')}</button><span id="undoStatus2" class="visually-hidden" role="status" aria-live="polite" data-undo-status></span><div style="display:flex;gap:0.5rem;"><button id="exportBtn2">${window.tr('💾 Exportar')}</button></div></div>
+    stepContent.innerHTML = `<h2 style="margin-bottom:1rem;" tabindex="-1">${window.tr('🎨 Plantilla & Vista Previa')}</h2><div style="display:flex;justify-content:space-between;gap:0.8rem;flex-wrap:wrap;margin-bottom:1rem;"><button type="button" id="importDataBtn2" class="import-btn" aria-label="${window.tr('Cargar CV desde archivo')}">${window.tr('📂 Cargar')}</button><label for="importFile2" class="visually-hidden">${window.tr('📂 Cargar')}</label><input type="file" id="importFile2" accept=".json" style="display:none;">${importModeHtml()}<button id="resetBtn2" class="danger" style="background:#dc2626;">${window.tr('🗑️ Borrar datos del CV actual')}</button><button type="button" id="undoBtn2" class="secondary undo-btn" disabled>${window.tr('↶ Deshacer último cambio')}</button><span id="undoStatus2" class="visually-hidden" role="status" aria-live="polite" data-undo-status></span><div style="display:flex;gap:0.5rem;"><button id="exportBtn2">${window.tr('💾 Exportar')}</button></div></div>
         <section class="ats-panel" aria-labelledby="atsPanelTitle">
             <h3 id="atsPanelTitle" style="margin-bottom:0.5rem;">${window.tr('🤖 Análisis ATS')} <span class="ats-hint">${window.tr('(guía orientativa, no garantía)')}</span></h3>
             <p class="ats-intro">Revisamos tu CV con reglas comprobables (una columna, sin tablas, encabezados claros, fechas, enlaces, longitud y palabras clave). Todo se calcula en tu navegador: no se envía ningún dato a un servidor.</p>
@@ -1691,6 +2869,12 @@ async function renderPreviewAndTemplateStep(){
             <p style="font-size:0.85rem;color:#475569;margin-bottom:0.75rem;">Ordena las secciones y elige cuáles quieres mostrar. Las secciones vacías no aparecen en el CV.</p>
             <ul id="sectionOrderList" class="design-section-list"></ul>
         </section>
+        ${stylePanelHtml()}
+        ${sharePanelHtml()}
+        ${letterPanelHtml()}
+        ${customSectionsPanelHtml()}
+        ${applicationsPanelHtml()}
+        ${comparePanelHtml()}
         <div id="livePreview" class="cv-preview"></div>
         <div class="nav-buttons" style="margin-top:1.5rem;"><button id="prevStepBtn" class="secondary">${window.tr('◀ Editar')}</button><button type="button" id="copyMarkdownBtn">${window.tr('📋 Copiar Markdown')}</button><button type="button" id="downloadDocBtn">${window.tr('📄 Descargar DOC')}</button><button id="printBtn">${window.tr('🖨️ Imprimir / Guardar PDF')}</button></div>`;
     document.getElementById('resetBtn2')?.addEventListener('click',resetAllData);
@@ -1699,6 +2883,7 @@ async function renderPreviewAndTemplateStep(){
     document.getElementById('exportBtn2')?.addEventListener('click',exportData);
     document.getElementById('copyMarkdownBtn')?.addEventListener('click',copiarMarkdown);
     document.getElementById('downloadDocBtn')?.addEventListener('click',descargarDoc);
+    wireImportMode();
     document.getElementById('importFile2')?.addEventListener('change',importData);
     document.getElementById('importDataBtn2')?.addEventListener('click',()=>document.getElementById('importFile2')?.click());
     document.getElementById('atsOfferText')?.addEventListener('input', e => {
@@ -1708,6 +2893,7 @@ async function renderPreviewAndTemplateStep(){
     document.querySelectorAll('.template-option').forEach(opt=>opt.addEventListener('click',async e=>{
         const id = e.currentTarget.dataset.template;
         selectedTemplate=id;
+        window.setCvTemplate(id);
         try{ await loadTemplate(id); } catch(e){ /* updatePreview mostrará el error concreto */ }
         // fuera del paso 9 mientras cargaba: al renderizar otro paso se desconecta
         // #livePreview. Así no se sobrescribe el DOM del paso activo.
@@ -1716,6 +2902,14 @@ async function renderPreviewAndTemplateStep(){
         document.querySelector(`.template-option[data-template="${id}"]`)?.focus();
     }));
     renderDesignPanel();
+    wireStylePanel();
+    wireSharePanel();
+    wireLetterPanel();
+    wireCustomSectionsPanel();
+    wireApplicationsPanel();
+    wireComparePanel();
+    window.applyCvPrefs(window.getCvPrefs(), document.getElementById('livePreview'));
+    window.estimatePages(document.getElementById('livePreview'));
     const sectionList = document.getElementById('sectionOrderList');
     sectionList?.addEventListener('click', async e=>{
         const btn = e.target.closest('button[data-move]');
@@ -1753,6 +2947,8 @@ async function updatePreview(){
         const render = await loadTemplate(id);
         if(selectedTemplate !== id || !preview.isConnected) return; // descarta resultados obsoletos
         preview.innerHTML = render(cvData);
+        window.applyCvPrefs(window.getCvPrefs(), preview);
+        window.estimatePages(preview); // contador orientativo tras cada re-render
     } catch(e){
         if(selectedTemplate !== id || !preview.isConnected) return;
         const detalle = window.escapeHtml(e?.message || 'Error desconocido');
@@ -1814,6 +3010,284 @@ async function printCV(){
         restaurarImpresion();
     }
 }
+
+// ==================== 12b. UX: TEMA, ATAJOS E IDIOMAS ====================
+// Tema del editor (no del CV impreso). Preferencia global del navegador.
+(function initTheme(){
+    const KEY = 'cvGeneratorTheme';
+    function read(){ try { return localStorage.getItem(KEY) === 'oscuro' ? 'oscuro' : 'claro'; } catch(e){ return 'claro'; } }
+    function apply(tema){
+        const dark = tema === 'oscuro';
+        if(document.body && document.body.classList) document.body.classList.toggle('cv-dark', dark);
+        const btn = document.getElementById('themeToggle');
+        if(btn && typeof btn.setAttribute === 'function'){
+            // Los lectores de pantalla necesitan el estado pulsado del botón.
+            btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+            if(!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', window.tr('Alternar tema claro u oscuro'));
+            btn.setAttribute('title', window.tr(dark ? '☀️ Cambiar a tema claro' : '🌙 Cambiar a tema oscuro'));
+        }
+        return dark;
+    }
+    window.getCvTheme = () => read();
+    window.setCvTheme = tema => {
+        const value = tema === 'oscuro' ? 'oscuro' : 'claro';
+        try { localStorage.setItem(KEY, value); } catch(e){ /* sin almacenamiento: dura la sesión */ }
+        return apply(value);
+    };
+    apply(read());
+    // Delegación: funciona aunque #themeToggle se monte más tarde.
+    document.addEventListener('click', e => {
+        if(e.target && typeof e.target.closest === 'function' && e.target.closest('#themeToggle')){
+            window.setCvTheme(read() === 'oscuro' ? 'claro' : 'oscuro');
+        }
+    });
+})();
+
+// Atajos de teclado: se ignoran mientras se escribe.
+(function initShortcuts(){
+    document.addEventListener('keydown', e => {
+        if(!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const t = e.target, tag = t && t.tagName ? String(t.tagName).toLowerCase() : '';
+        if(tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
+        const code = e.code || '', key = e.key || '';
+        const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code) || (/^[0-9]$/.test(key) ? [null, key] : null);
+        let handled = true;
+        if(digit) goToStep(digit[1] === '0' ? 9 : Number(digit[1]) - 1);
+        else if(code === 'KeyE' || key === 'e' || key === 'E') exportData();
+        else if(code === 'KeyG' || key === 'g' || key === 'G'){ if(typeof window.forceSave === 'function') window.forceSave(); }
+        else handled = false;
+        if(handled){ e.preventDefault(); e.stopPropagation(); }
+    });
+})();
+
+// FR/PT: el contrato de i18n.js (js-render) aporta los diccionarios completos.
+// Esta capa solo garantiza que script.js los acepte sin romper ES/EN: completa
+// las tablas ausentes con las mismas claves y toma el control del selector para
+// no duplicar el listener que i18n.js pudo registrar con normalized es/en.
+(function initLanguages(){
+    const LANG_KEY = 'cvGeneratorLang';
+    const SUPPORTED = ['es', 'en', 'fr', 'pt'];
+    const i18n = window.i18n || (window.i18n = { es: {}, en: {} });
+    const base = i18n.es && Object.getOwnPropertyNames(i18n.es).length ? i18n.es : (i18n.en || {});
+    function norm(value){ const v = String(value || '').toLowerCase(); return SUPPORTED.indexOf(v) >= 0 ? v : 'es'; }
+    function fallback(overrides){
+        const out = {};
+        Object.getOwnPropertyNames(base).forEach(k => {
+            if(k === 'constructor' || k === '__proto__') return;
+            out[k] = base[k];
+        });
+        // Las etiquetas nuevas (panel de estilo, tema, ejemplo) no están en
+        // es/en: se añaden también para que FR/PT las traduzcan.
+        Object.keys(overrides).forEach(k => { out[k] = overrides[k]; });
+        return out;
+    }
+    // i18n.js aporta fr/pt con 93 claves. Las etiquetas nuevas del panel de
+    // estilo/tema/ejemplo se guardan en una tabla PRIVADA: no se añaden a
+    // window.i18n para no romper la paridad exacta de diccionarios.
+    const privadas = {
+        en: fallback({
+            '🎨 Estilo visual': '🎨 Visual style',
+            'Personaliza color, tipografía, densidad, foto y papel. Se guarda por CV.': 'Customize color, font, density, photo and paper. Saved per CV.',
+            'Color de acento': 'Accent color', 'Paleta de colores': 'Color palette', 'Color': 'Color',
+            'Tipografía': 'Font', 'Densidad': 'Density', 'Forma de la foto': 'Photo shape', 'Tamaño de papel': 'Paper size',
+            '≈ 1 página (orientativo)': '≈ 1 page (indicative)', 'página': 'page', 'páginas': 'pages', 'orientativo': 'indicative',
+            '✨ Cargar ejemplo': '✨ Load sample',
+            'Sistema': 'System', 'Serif': 'Serif', 'Sans': 'Sans', 'Mono': 'Mono',
+            'Compacta': 'Compact', 'Normal': 'Normal', 'Aireada': 'Airy',
+            'Círculo': 'Circle', 'Cuadrado redondeado': 'Rounded square', 'Cuadrado': 'Square',
+            'A4': 'A4', 'Carta': 'Letter',
+            'Alternar tema claro u oscuro': 'Toggle light/dark theme',
+            '☀️ Cambiar a tema claro': '☀️ Switch to light theme', '🌙 Cambiar a tema oscuro': '🌙 Switch to dark theme'
+        }),
+        fr: fallback({
+            '🎨 Estilo visual': '🎨 Style visuel',
+            'Personaliza color, tipografía, densidad, foto y papel. Se guarda por CV.': 'Personnalisez couleur, police, densité, photo et papier. Enregistré par CV.',
+            'Color de acento': 'Couleur d’accent', 'Paleta de colores': 'Palette de couleurs', 'Color': 'Couleur',
+            'Tipografía': 'Police', 'Densidad': 'Densité', 'Forma de la foto': 'Forme de la photo', 'Tamaño de papel': 'Format du papier',
+            '≈ 1 página (orientativo)': '≈ 1 page (indicatif)', 'página': 'page', 'páginas': 'pages', 'orientativo': 'indicatif',
+            '✨ Cargar ejemplo': '✨ Charger un exemple',
+            'Sistema': 'Système', 'Serif': 'Serif', 'Sans': 'Sans', 'Mono': 'Mono',
+            'Compacta': 'Compacte', 'Normal': 'Normale', 'Aireada': 'Aérée',
+            'Círculo': 'Cercle', 'Cuadrado redondeado': 'Carré arrondi', 'Cuadrado': 'Carré',
+            'A4': 'A4', 'Carta': 'Lettre',
+            'Alternar tema claro u oscuro': 'Basculer le thème clair / sombre',
+            '☀️ Cambiar a tema claro': '☀️ Passer au thème clair', '🌙 Cambiar a tema oscuro': '🌙 Passer au thème sombre'
+        }),
+        pt: fallback({
+            '🎨 Estilo visual': '🎨 Estilo visual',
+            'Personaliza color, tipografía, densidad, foto y papel. Se guarda por CV.': 'Personalize cor, tipografia, densidade, foto e papel. Salvo por CV.',
+            'Color de acento': 'Cor de destaque', 'Paleta de colores': 'Paleta de cores', 'Color': 'Cor',
+            'Tipografía': 'Tipografia', 'Densidad': 'Densidade', 'Forma de la foto': 'Forma da foto', 'Tamaño de papel': 'Tamanho do papel',
+            '≈ 1 página (orientativo)': '≈ 1 página (indicativo)', 'página': 'página', 'páginas': 'páginas', 'orientativo': 'indicativo',
+            '✨ Cargar ejemplo': '✨ Carregar exemplo',
+            'Sistema': 'Sistema', 'Serif': 'Serif', 'Sans': 'Sans', 'Mono': 'Mono',
+            'Compacta': 'Compacta', 'Normal': 'Normal', 'Aireada': 'Arejada',
+            'Círculo': 'Círculo', 'Cuadrado redondeado': 'Quadrado arredondado', 'Cuadrado': 'Quadrado',
+            'A4': 'A4', 'Carta': 'Carta',
+            'Alternar tema claro u oscuro': 'Alternar tema claro ou escuro',
+            '☀️ Cambiar a tema claro': '☀️ Mudar para tema claro', '🌙 Cambiar a tema oscuro': '🌙 Mudar para tema escuro'
+        })
+    };
+    const textosNuevos = {
+        en: {
+            '✉️ Carta de presentación': '✉️ Cover letter',
+            'Genera una carta con tus datos y edítala libremente antes de guardar.': 'Generate a letter from your data and edit it freely before saving.',
+            'Destinatario': 'Recipient', 'Ciudad': 'City', 'Fecha': 'Date',
+            'Ej: Departamento de Recursos Humanos': 'E.g.: HR department', 'Ej: Madrid': 'E.g.: Madrid',
+            'Plantilla de carta': 'Letter template', 'Formal (3 párrafos)': 'Formal (3 paragraphs)', 'Corta (1 párrafo)': 'Short (1 paragraph)',
+            'Cuerpo de la carta': 'Letter body', '↻ Generar desde mi CV': '↻ Generate from my CV',
+            '🖨️ Imprimir carta': '🖨️ Print letter', 'Vista previa de la carta': 'Letter preview',
+            '📌 Secciones personalizadas': '📌 Custom sections',
+            'Crea secciones propias y ordénalas en el panel de diseño.': 'Create your own sections and arrange them in the design panel.',
+            '➕ Agregar sección': '➕ Add section', 'Título de la sección': 'Section title', 'Elementos (uno por línea)': 'Items (one per line)',
+            'Subir sección': 'Move section up', 'Bajar sección': 'Move section down', 'Eliminar sección': 'Delete section',
+            '⚠️ ¿Eliminar esta sección personalizada?': '⚠️ Delete this custom section?',
+            '📮 Postulaciones': '📮 Applications',
+            'Registra a qué empresas enviaste cada versión de tu CV.': 'Track which companies you sent each CV version to.',
+            'Empresa': 'Company', 'Puesto': 'Position', 'Estado': 'Status', 'Enlace': 'Link', 'Notas': 'Notes',
+            '➕ Agregar postulación': '➕ Add application', '✖ Cancelar': '✖ Cancel', '💾 Guardar cambios': '💾 Save changes',
+            'Filtrar por estado': 'Filter by status', 'Todos': 'All', 'Total': 'Total', 'Ver oferta': 'View posting',
+            'Editar': 'Edit', 'Eliminar': 'Delete', 'Ninguna postulación registrada.': 'No applications recorded.',
+            '⚠️ ¿Eliminar esta postulación?': '⚠️ Delete this application?',
+            'Enviada': 'Sent', 'Entrevista': 'Interview', 'Rechazada': 'Rejected', 'Aceptada': 'Accepted',
+            '🔍 Comparador de CV': '🔍 CV comparison',
+            'Compara dos CV guardados antes de decidir cuál enviar.': 'Compare two saved CVs before deciding which one to send.',
+            'CV A': 'CV A', 'CV B': 'CV B', 'Completitud': 'Completeness', 'Habilidades': 'Skills', 'Idiomas': 'Languages',
+            'Plantilla': 'Template', 'Postulaciones': 'Applications', 'Dato': 'Detail',
+            'Las diferencias aparecen en negrita.': 'Differences are shown in bold.',
+            'Selecciona dos CV válidos.': 'Select two valid CVs.',
+            '💾 Exportar todos': '💾 Export all',
+            'Modo de importación': 'Import mode', 'Reemplazar': 'Replace', 'Fusionar': 'Merge',
+            '📇 Compartir contacto': '📇 Share contact',
+            'Descarga tus datos de contacto como vCard o genera un QR en tu navegador.': 'Download your contact details as a vCard or generate a QR code in your browser.',
+            'Texto del QR': 'QR text', 'Código QR de contacto': 'Contact QR code',
+            '📇 Descargar vCard (.vcf)': '📇 Download vCard (.vcf)', '🔲 Descargar QR (SVG)': '🔲 Download QR (SVG)',
+            '⚠️ Generador de QR no disponible. Puedes descargar el vCard.': '⚠️ QR generator unavailable. You can download the vCard.',
+            '⚠️ El texto del QR es demasiado largo (máximo 271 bytes). Acórtalo para generarlo.': '⚠️ QR text is too long (271 bytes maximum). Shorten it to generate the QR.'
+        },
+        fr: {
+            '✉️ Carta de presentación': '✉️ Lettre de motivation',
+            'Genera una carta con tus datos y edítala libremente antes de guardar.': 'Générez une lettre à partir de vos données et modifiez-la librement avant de l’enregistrer.',
+            'Destinatario': 'Destinataire', 'Ciudad': 'Ville', 'Fecha': 'Date',
+            'Ej: Departamento de Recursos Humanos': 'Ex. : service des ressources humaines', 'Ej: Madrid': 'Ex. : Madrid',
+            'Plantilla de carta': 'Modèle de lettre', 'Formal (3 párrafos)': 'Formel (3 paragraphes)', 'Corta (1 párrafo)': 'Court (1 paragraphe)',
+            'Cuerpo de la carta': 'Corps de la lettre', '↻ Generar desde mi CV': '↻ Générer depuis mon CV',
+            '🖨️ Imprimir carta': '🖨️ Imprimer la lettre', 'Vista previa de la carta': 'Aperçu de la lettre',
+            '📌 Secciones personalizadas': '📌 Sections personnalisées',
+            'Crea secciones propias y ordénalas en el panel de diseño.': 'Créez vos propres sections et organisez-les dans le panneau de conception.',
+            '➕ Agregar sección': '➕ Ajouter une section', 'Título de la sección': 'Titre de la section', 'Elementos (uno por línea)': 'Éléments (un par ligne)',
+            'Subir sección': 'Monter la section', 'Bajar sección': 'Descendre la section', 'Eliminar sección': 'Supprimer la section',
+            '⚠️ ¿Eliminar esta sección personalizada?': '⚠️ Supprimer cette section personnalisée ?',
+            '📮 Postulaciones': '📮 Candidatures',
+            'Registra a qué empresas enviaste cada versión de tu CV.': 'Notez les entreprises auxquelles vous avez envoyé chaque version de votre CV.',
+            'Empresa': 'Entreprise', 'Puesto': 'Poste', 'Estado': 'Statut', 'Enlace': 'Lien', 'Notas': 'Notes',
+            '➕ Agregar postulación': '➕ Ajouter une candidature', '✖ Cancelar': '✖ Annuler', '💾 Guardar cambios': '💾 Enregistrer',
+            'Filtrar por estado': 'Filtrer par statut', 'Todos': 'Tous', 'Total': 'Total', 'Ver oferta': 'Voir l’offre',
+            'Editar': 'Modifier', 'Eliminar': 'Supprimer', 'Ninguna postulación registrada.': 'Aucune candidature enregistrée.',
+            '⚠️ ¿Eliminar esta postulación?': '⚠️ Supprimer cette candidature ?',
+            'Enviada': 'Envoyée', 'Entrevista': 'Entretien', 'Rechazada': 'Refusée', 'Aceptada': 'Acceptée',
+            '🔍 Comparador de CV': '🔍 Comparateur de CV',
+            'Compara dos CV guardados antes de decidir cuál enviar.': 'Comparez deux CV enregistrés avant de choisir lequel envoyer.',
+            'CV A': 'CV A', 'CV B': 'CV B', 'Completitud': 'Complétude', 'Habilidades': 'Compétences', 'Idiomas': 'Langues',
+            'Plantilla': 'Modèle', 'Postulaciones': 'Candidatures', 'Dato': 'Détail',
+            'Las diferencias aparecen en negrita.': 'Les différences sont en gras.',
+            'Selecciona dos CV válidos.': 'Sélectionnez deux CV valides.',
+            '💾 Exportar todos': '💾 Tout exporter',
+            'Modo de importación': 'Mode d’importation', 'Reemplazar': 'Remplacer', 'Fusionar': 'Fusionner',
+            '📇 Compartir contacto': '📇 Partager le contact',
+            'Descarga tus datos de contacto como vCard o genera un QR en tu navegador.': 'Téléchargez vos coordonnées au format vCard ou générez un QR code dans votre navigateur.',
+            'Texto del QR': 'Texte du QR', 'Código QR de contacto': 'QR code de contact',
+            '📇 Descargar vCard (.vcf)': '📇 Télécharger la vCard (.vcf)', '🔲 Descargar QR (SVG)': '🔲 Télécharger le QR (SVG)',
+            '⚠️ Generador de QR no disponible. Puedes descargar el vCard.': '⚠️ Générateur de QR indisponible. Vous pouvez télécharger la vCard.',
+            '⚠️ El texto del QR es demasiado largo (máximo 271 bytes). Acórtalo para generarlo.': '⚠️ Le texte du QR est trop long (271 octets maximum). Raccourcissez-le pour le générer.'
+        },
+        pt: {
+            '✉️ Carta de presentación': '✉️ Carta de apresentação',
+            'Genera una carta con tus datos y edítala libremente antes de guardar.': 'Gere uma carta com seus dados e edite-a livremente antes de salvar.',
+            'Destinatario': 'Destinatário', 'Ciudad': 'Cidade', 'Fecha': 'Data',
+            'Ej: Departamento de Recursos Humanos': 'Ex.: Departamento de Recursos Humanos', 'Ej: Madrid': 'Ex.: Madrid',
+            'Plantilla de carta': 'Modelo da carta', 'Formal (3 párrafos)': 'Formal (3 parágrafos)', 'Corta (1 párrafo)': 'Curta (1 parágrafo)',
+            'Cuerpo de la carta': 'Corpo da carta', '↻ Generar desde mi CV': '↻ Gerar a partir do meu CV',
+            '🖨️ Imprimir carta': '🖨️ Imprimir carta', 'Vista previa de la carta': 'Pré-visualização da carta',
+            '📌 Secciones personalizadas': '📌 Seções personalizadas',
+            'Crea secciones propias y ordénalas en el panel de diseño.': 'Crie suas próprias seções e ordene-as no painel de design.',
+            '➕ Agregar sección': '➕ Adicionar seção', 'Título de la sección': 'Título da seção', 'Elementos (uno por línea)': 'Itens (um por linha)',
+            'Subir sección': 'Subir seção', 'Bajar sección': 'Descer seção', 'Eliminar sección': 'Excluir seção',
+            '⚠️ ¿Eliminar esta sección personalizada?': '⚠️ Excluir esta seção personalizada?',
+            '📮 Postulaciones': '📮 Candidaturas',
+            'Registra a qué empresas enviaste cada versión de tu CV.': 'Registre para quais empresas enviou cada versão do seu CV.',
+            'Empresa': 'Empresa', 'Puesto': 'Cargo', 'Estado': 'Status', 'Enlace': 'Link', 'Notas': 'Notas',
+            '➕ Agregar postulación': '➕ Adicionar candidatura', '✖ Cancelar': '✖ Cancelar', '💾 Guardar cambios': '💾 Salvar alterações',
+            'Filtrar por estado': 'Filtrar por status', 'Todos': 'Todos', 'Total': 'Total', 'Ver oferta': 'Ver vaga',
+            'Editar': 'Editar', 'Eliminar': 'Excluir', 'Ninguna postulación registrada.': 'Nenhuma candidatura registrada.',
+            '⚠️ ¿Eliminar esta postulación?': '⚠️ Excluir esta candidatura?',
+            'Enviada': 'Enviada', 'Entrevista': 'Entrevista', 'Rechazada': 'Recusada', 'Aceptada': 'Aceita',
+            '🔍 Comparador de CV': '🔍 Comparador de CV',
+            'Compara dos CV guardados antes de decidir cuál enviar.': 'Compare dois CVs salvos antes de decidir qual enviar.',
+            'CV A': 'CV A', 'CV B': 'CV B', 'Completitud': 'Completude', 'Habilidades': 'Habilidades', 'Idiomas': 'Idiomas',
+            'Plantilla': 'Modelo', 'Postulaciones': 'Candidaturas', 'Dato': 'Detalhe',
+            'Las diferencias aparecen en negrita.': 'As diferenças aparecem em negrito.',
+            'Selecciona dos CV válidos.': 'Selecione dois CVs válidos.',
+            '💾 Exportar todos': '💾 Exportar todos',
+            'Modo de importación': 'Modo de importação', 'Reemplazar': 'Substituir', 'Fusionar': 'Mesclar',
+            '📇 Compartir contacto': '📇 Compartir contato',
+            'Descarga tus datos de contacto como vCard o genera un QR en tu navegador.': 'Baixe seus dados de contato como vCard ou gere um QR code no seu navegador.',
+            'Texto del QR': 'Texto do QR', 'Código QR de contacto': 'QR code de contato',
+            '📇 Descargar vCard (.vcf)': '📇 Baixar vCard (.vcf)', '🔲 Descargar QR (SVG)': '🔲 Baixar QR (SVG)',
+            '⚠️ Generador de QR no disponible. Puedes descargar el vCard.': '⚠️ Gerador de QR indisponível. Você pode baixar o vCard.',
+            '⚠️ El texto del QR es demasiado largo (máximo 271 bytes). Acórtalo para generarlo.': '⚠️ O texto do QR é muito longo (máximo 271 bytes). Encurte-o para gerar o QR.'
+        }
+    };
+    Object.keys(textosNuevos).forEach(idioma => Object.assign(privadas[idioma], textosNuevos[idioma]));
+    let lang = norm((function(){ try { return localStorage.getItem(LANG_KEY); } catch(e){ return ''; } })());
+    function table(){
+        const real = i18n[lang];
+        return real && Object.getOwnPropertyNames(real).length ? real : (privadas[lang] || i18n.es || {});
+    }
+    window.tr = texto => {
+        const t = table();
+        if(Object.prototype.hasOwnProperty.call(t, texto)) return t[texto];
+        const extra = privadas[lang];
+        if(extra && Object.prototype.hasOwnProperty.call(extra, texto)) return extra[texto];
+        return texto;
+    };
+    window.i18nLang = () => lang;
+    window.setI18nLang = value => {
+        lang = norm(value);
+        try { localStorage.setItem(LANG_KEY, lang); } catch(e){ /* sin almacenamiento */ }
+        const sel = document.getElementById('langSelector');
+        const desdeSelector = !!(sel && document.activeElement === sel);
+        if(sel && sel.value !== lang) sel.value = lang;
+        const titulo = document.getElementById('appTitle');
+        if(titulo) titulo.textContent = window.tr('📄 Generador Inteligente de CV');
+        const volver = document.getElementById('backLink');
+        if(volver) volver.textContent = window.tr('← Volver al inicio');
+        const etiqueta = document.getElementById('langLabel');
+        if(etiqueta) etiqueta.textContent = window.tr('Idioma');
+        if(document.documentElement) document.documentElement.setAttribute('lang', lang);
+        // Reaplica el tema para que el título de #themeToggle use el nuevo idioma.
+        if(typeof window.getCvTheme === 'function') window.setCvTheme(window.getCvTheme());
+        if(typeof window.i18nOnChange === 'function') window.i18nOnChange();
+        if(desdeSelector && sel && typeof sel.focus === 'function') sel.focus();
+        return lang;
+    };
+    const selector = document.getElementById('langSelector');
+    if(selector && selector.parentNode){
+        // Clonar descarta los listeners previos: evita que i18n.js vuelva a
+        // normalizar fr/pt a es y sobrescriba cvGeneratorLang.
+        const clon = selector.cloneNode(false);
+        Array.prototype.forEach.call(selector.options, o => clon.appendChild(o.cloneNode(true)));
+        ['fr','pt'].forEach(code => {
+            if(!Array.prototype.some.call(clon.options, o => o.value === code)){
+                const o = document.createElement('option'); o.value = code; o.textContent = code.toUpperCase(); clon.appendChild(o);
+            }
+        });
+        selector.parentNode.replaceChild(clon, selector);
+        clon.value = lang;
+        clon.addEventListener('change', e => window.setI18nLang(e.target.value));
+    }
+    window.setI18nLang(lang);
+})();
 
 // ==================== 13. INICIO ====================
 if(stepContent){

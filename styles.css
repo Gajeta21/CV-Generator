@@ -1,6 +1,7 @@
 /* =============================================================
    GENERADOR DE CV — styles.css
    Secciones:
+     0. Tokens y tema claro
      1. Reset y base
      2. Layout de la app
      3. Encabezado y navegación de pasos
@@ -9,9 +10,56 @@
      6. Tarjetas de listas dinámicas
      7. Selector de plantillas
      8. Vista previa del CV
-     9. Responsive (móvil: @media max-width 700px)
-     10. Utilidades de impresión (@media print)
+     9. Personalización visual y densidad
+     10. Tema oscuro del editor
+     11. Responsive (móvil: @media max-width 700px)
+     12. Utilidades de impresión (@media print)  ← siempre la última
    ============================================================= */
+
+
+/* ─────────────────────────────────────────────────────────────
+   0. TOKENS
+   Los valores Claros reproducen exactamente la apariencia previa.
+   ───────────────────────────────────────────────────────────── */
+
+/* Las cuatro variables del CV (--cv-accent, --cv-font, --cv-density y
+   --cv-photo-shape) NO se definen aquí: se escriben en .cv-preview
+   solo cuando hay una preferencia no predeterminada. Así los
+   var(--cv-*, valor_original) de las plantillas recuperan su aspecto
+   original cuando no se aplica ninguna preferencia. */
+
+:root {
+    /* Radio por defecto de la miniatura del paso 0; se usa solo si la
+       variable del CV no está definida (se fija en línea). */
+    --cv-photo-radius: 50%;
+
+    /* Acento del editor: token propio, nunca la variable del CV. */
+    --ui-accent: #3b82f6;
+
+    /* Editor — tema claro (idéntico a los valores anteriores en línea) */
+    --app-bg: #f0f2f5;
+    --body-text: #000;
+    --surface: #ffffff;
+    --surface-muted: #f8fafc;
+    --surface-alt: #f1f5f9;
+    --border: #e2e8f0;
+    --input-border: #cbd5e1;
+    --text: #1e293b;
+    --text-muted: #475569;
+    --text-subtle: #64748b;
+    --header-bg: linear-gradient(135deg, #1e2a3a, #0f1724);
+    --header-text: #ffffff;
+    --header-control-border: #94a3b8;
+    --btn-secondary: #334155;
+    --danger: #ef4444;
+    --success: #10b981;
+    --error: #dc2626;
+    --error-bg: #fef2f2;
+    --error-border: #fecaca;
+    --panel-accent-bg: #eef2ff;
+    --selected-bg: #eff6ff;
+    --track-bg: #dbe3f0;
+}
 
 
 /* ─────────────────────────────────────────────────────────────
@@ -25,9 +73,10 @@
 }
 
 body {
-    background: #f0f2f5;
+    background: var(--app-bg);
+    color: var(--body-text);
     padding: 2rem;
-    font-family: 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--cv-font, 'Segoe UI', Roboto, sans-serif);
 }
 
 
@@ -38,7 +87,7 @@ body {
 .app-container {
     max-width: 1400px;
     margin: 0 auto;
-    background: white;
+    background: var(--surface);
     border-radius: 28px;
     overflow: hidden;
     box-shadow: 0 20px 35px rgba(0, 0, 0, 0.1);
@@ -55,8 +104,8 @@ body {
    ───────────────────────────────────────────────────────────── */
 
 .step-header {
-    background: linear-gradient(135deg, #1e2a3a, #0f1724);
-    color: white;
+    background: var(--header-bg);
+    color: var(--header-text);
     padding: 1.5rem 2rem;
 }
 
@@ -76,13 +125,35 @@ body {
 
 /* Enlace de flujo dentro del header (antes era position:fixed con estilos inline) */
 .back-link {
-    background: #3b82f6;
-    color: white;
+    background: var(--ui-accent);
+    color: var(--header-text);
     padding: 8px 16px;
     border-radius: 40px;
     text-decoration: none;
     font-size: 0.8rem;
     white-space: nowrap;
+}
+
+/* Botón de tema: hermano de #langSelector, mismo aspecto compacto. */
+#themeToggle {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--header-text);
+    border: 1px solid var(--header-control-border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#themeToggle:hover:not(:disabled) {
+    opacity: 1;
+    transform: none;
+    background: rgba(255, 255, 255, 0.22);
 }
 
 /* Contenedor de los badges de pasos */
@@ -104,7 +175,7 @@ body {
 
 /* Paso activo: fondo azul sólido */
 .step-badge.active {
-    background: #3b82f6;
+    background: var(--ui-accent);
 }
 
 
@@ -128,15 +199,17 @@ body {
 
 label {
     font-weight: 600;
-    color: #1e293b;
+    color: var(--text);
     font-size: 0.85rem;
 }
 
 input,
 textarea,
 select {
+    background: var(--surface);
+    color: var(--body-text);
     padding: 0.7rem 0.9rem;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--input-border);
     border-radius: 14px;
     font-size: 0.9rem;
     width: 100%;
@@ -147,7 +220,7 @@ input:focus,
 textarea:focus,
 select:focus {
     outline: none;
-    border-color: #3b82f6;
+    border-color: var(--ui-accent);
 }
 
 
@@ -155,7 +228,7 @@ select:focus {
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid var(--ui-accent);
     outline-offset: 2px;
 }
 
@@ -164,11 +237,11 @@ textarea {
     min-height: 80px;
 }
 
-/* Vista previa circular de la foto de perfil */
+/* Vista previa de la foto (paso 0). Sigue la forma elegida. */
 .photo-preview {
     width: 100px;
     height: 100px;
-    border-radius: 50%;
+    border-radius: var(--cv-photo-shape, var(--cv-photo-radius));
     object-fit: cover;
     margin-top: 0.5rem;
 }
@@ -182,16 +255,16 @@ textarea {
 /* Errores inline de validación: van tras el control inválido */
 .field-error {
     display: block;
-    color: #dc2626;
+    color: var(--error);
     font-size: 0.8rem;
     margin-top: 0.25rem;
 }
 
 /* Resumen de errores situado arriba del paso */
 .validation-summary {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #dc2626;
+    background: var(--error-bg);
+    border: 1px solid var(--error-border);
+    color: var(--error);
     border-radius: 14px;
     padding: 0.75rem 1rem;
     margin-bottom: 1.5rem;
@@ -202,7 +275,7 @@ textarea {
 input[aria-invalid="true"],
 textarea[aria-invalid="true"],
 select[aria-invalid="true"] {
-    border-color: #dc2626;
+    border-color: var(--error);
 }
 
 
@@ -211,7 +284,7 @@ select[aria-invalid="true"] {
    ───────────────────────────────────────────────────────────── */
 
 button {
-    background: #3b82f6;
+    background: var(--ui-accent);
     border: none;
     color: white;
     padding: 0.6rem 1.2rem;
@@ -234,29 +307,42 @@ button:disabled {
 
 /* Variante secundaria (gris oscuro) */
 button.secondary {
-    background: #334155;
+    background: var(--btn-secondary);
 }
 
 /* Variante de peligro (rojo) para eliminar / resetear */
 button.danger {
-    background: #ef4444;
+    background: var(--danger);
 }
 
 /* Botón "agregar ítem" (verde) */
 .add-button {
-    background: #10b981;
+    background: var(--success);
     margin: 1rem 0;
 }
 
 
 .import-btn {
-    background: #10b981;
+    background: var(--success);
+}
+
+/* Paso 0: exportar toda la colección y elegir el modo de importación. */
+#exportAllBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+#importMode {
+    max-width: 14rem;
 }
 
 
 .cv-manager {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 1rem;
     margin-bottom: 1.5rem;
@@ -275,7 +361,7 @@ button.danger {
 }
 
 .cv-manager select {
-    background: white;
+    background: var(--surface);
 }
 
 
@@ -308,11 +394,11 @@ button.danger {
 
 /* Contenedor de cada ítem de la lista (experiencia, estudio…) */
 .card-item {
-    background: #f8fafc;
+    background: var(--surface-muted);
     border-radius: 20px;
     padding: 1.5rem;
     margin-bottom: 1.5rem;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border);
     position: relative; /* para el botón eliminar posicionado */
 }
 
@@ -321,7 +407,7 @@ button.danger {
     position: absolute;
     top: 1rem;
     right: 1rem;
-    background: #ef4444;
+    background: var(--danger);
     padding: 0.3rem 0.8rem;
     font-size: 0.75rem;
 }
@@ -339,7 +425,7 @@ button.danger {
 }
 
 .move-btn {
-    background: #334155;
+    background: var(--btn-secondary);
     padding: 0.3rem 0.7rem;
     min-width: 2.2rem;
     font-size: 0.8rem;
@@ -347,8 +433,8 @@ button.danger {
 
 
 .design-panel {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
     border-radius: 20px;
     padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
@@ -367,12 +453,12 @@ button.danger {
     gap: 0.75rem;
     flex-wrap: wrap;
     padding: 0.5rem 0;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--border);
 }
 
 .design-section-name {
     font-weight: 600;
-    color: #1e293b;
+    color: var(--text);
 }
 
 .design-section-actions {
@@ -392,29 +478,29 @@ button.danger {
 
 
 .ats-panel {
-    background: #eef2ff;
-    border-left: 4px solid #3b82f6;
+    background: var(--panel-accent-bg);
+    border-left: 4px solid var(--ui-accent);
     border-radius: 12px;
     padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
 }
 
 .ats-panel h3 { margin-top: 0; }
-.ats-intro { font-size: 0.85rem; color: #475569; margin: 0 0 0.75rem; }
-.ats-hint { font-size: 0.8rem; color: #64748b; }
+.ats-intro { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 0.75rem; }
+.ats-hint { font-size: 0.8rem; color: var(--text-subtle); }
 .ats-score-line { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
-.ats-score-label { font-size: 0.85rem; color: #475569; }
+.ats-score-label { font-size: 0.85rem; color: var(--text-muted); }
 .ats-score-bar {
     height: 12px;
-    background: #dbe3f0;
+    background: var(--track-bg);
     border-radius: 999px;
     overflow: hidden;
     margin: 0.5rem 0 0.75rem;
 }
-.ats-score-fill { height: 100%; width: 0; background: #ef4444; border-radius: inherit; }
+.ats-score-fill { height: 100%; width: 0; background: var(--danger); border-radius: inherit; }
 .ats-recommendations { margin: 0 0 1rem 1.1rem; padding: 0; font-size: 0.85rem; }
 .ats-recommendations li { margin-bottom: 0.25rem; }
-.ats-offer { border-top: 1px solid #cbd5e1; padding-top: 0.85rem; }
+.ats-offer { border-top: 1px solid var(--input-border); padding-top: 0.85rem; }
 .ats-offer textarea { box-sizing: border-box; }
 .ats-offer-results { margin-top: 0.6rem; font-size: 0.85rem; }
 .ats-match { margin: 0.25rem 0 0.5rem; }
@@ -428,7 +514,7 @@ button.danger {
 }
 .ats-chip-ok { background: #d1fae5; color: #065f46; }
 .ats-chip-missing { background: #fee2e2; color: #991b1b; }
-.ats-tips { margin-top: 1rem; border-top: 1px solid #cbd5e1; padding-top: 0.75rem; font-size: 0.85rem; }
+.ats-tips { margin-top: 1rem; border-top: 1px solid var(--input-border); padding-top: 0.75rem; font-size: 0.85rem; }
 .ats-tips ul { margin: 0.4rem 0 0 1.1rem; }
 
 
@@ -441,7 +527,7 @@ button.danger {
     gap: 1rem;
     flex-wrap: wrap;
     margin-bottom: 2rem;
-    background: #f1f5f9;
+    background: var(--surface-alt);
     padding: 1rem;
     border-radius: 28px;
 }
@@ -449,8 +535,8 @@ button.danger {
 /* Cada opción de plantilla (botón: se anulan el fondo azul y el texto blanco de button) */
 
 .template-option {
-    background: white;
-    color: #1e293b;
+    background: var(--surface);
+    color: var(--text);
     border-radius: 24px;
     padding: 0.6rem 1.2rem;
     cursor: pointer;
@@ -468,9 +554,9 @@ button.danger {
 .template-thumb {
     width: 80px;
     height: 56px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border);
     border-radius: 6px;
-    background: white;
+    background: white; /* papel de la miniatura: legible también en tema oscuro */
     object-fit: contain;
 }
 
@@ -484,27 +570,28 @@ button.template-option:hover:not(:disabled) {
     transform: none;
 }
 
-/* Plantilla activa: borde azul */
+/* Plantilla activa: borde de acento */
 .template-option.selected {
-    border-color: #3b82f6;
-    background: #eff6ff;
+    border-color: var(--ui-accent);
+    background: var(--selected-bg);
 }
 
 
 /* ─────────────────────────────────────────────────────────────
    8. VISTA PREVIA DEL CV
-   El panel donde se renderiza el HTML de la plantilla elegida.
    IMPORTANTE: max-height/overflow se liberan temporalmente al imprimir
    (ver printCV en script.js) y se restauran en afterprint.
    ───────────────────────────────────────────────────────────── */
 
 .cv-preview {
+    /* El papel sigue siendo blanco aunque el editor esté oscuro. */
     background: white;
     border-radius: 28px;
     padding: 1.5rem;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border);
     max-height: 80vh;   /* limita la altura visible en pantalla */
     overflow-y: auto;   /* scroll interno si el CV es largo; se libera al imprimir */
+
 }
 
 /* Aviso de Ctrl+P fuera del paso 9: creado por script.js, invisible en pantalla. */
@@ -512,7 +599,517 @@ button.template-option:hover:not(:disabled) {
 
 
 /* ─────────────────────────────────────────────────────────────
-   9. RESPONSIVE (MÓVIL)
+   9. PERSONALIZACIÓN VISUAL Y DENSIDAD
+   El panel se apila en el paso 9 junto a .design-panel: sin position
+   absoluto/fijo, por lo que nunca tapa "Diseño del CV".
+   ───────────────────────────────────────────────────────────── */
+
+.style-panel,
+#stylePanel {
+    position: static;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.style-panel h3,
+#stylePanel h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+    color: var(--text);
+}
+
+/* El panel usa su propia grid (generada por script.js), no .form-grid. */
+.style-panel-grid,
+#stylePanel .style-panel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 1rem 1.5rem;
+}
+
+.style-panel .form-group,
+#stylePanel .form-group {
+    min-width: 0;
+}
+
+/* Paleta de acento: botones circulares con el color en línea. */
+.accent-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+}
+
+.accent-swatch {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+}
+
+button.accent-swatch:hover:not(:disabled) {
+    opacity: 1;
+    transform: none;
+}
+
+.style-panel input[type="checkbox"],
+.style-panel input[type="radio"],
+#stylePanel input[type="checkbox"],
+#stylePanel input[type="radio"] {
+    width: auto;
+}
+
+.style-panel input[type="color"],
+#stylePanel input[type="color"] {
+    width: 100%;
+    height: 44px;
+    padding: 0.25rem;
+    border: 1px solid var(--input-border);
+    border-radius: 12px;
+    background: var(--surface);
+    cursor: pointer;
+}
+
+/* Contador orientativo de páginas: chip discreto bajo el panel. */
+.page-counter,
+#pageCounter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+/* --- Densidad -------------------------------------------------
+   --cv-density se escribe como factor numérico en .cv-preview
+   (0.85 / 1 / 1.2) y las 8 plantillas escalan sus paddings y márgenes
+   con calc(... * var(--cv-density, 1)). Si la variable no está
+   definida, el fallback 1 reproduce la apariencia anterior; no hacen
+   falta reglas aquí.
+   En impresión, el padding de .cv-pad también se escala (ver §12).
+   ------------------------------------------------------------- */
+
+
+/* --- Panel de carta de presentacion -------------------------
+   La carta se edita en el panel y se ve como papel en #letterPreview.
+   ------------------------------------------------------------- */
+
+#letterPanel {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+#letterPanel h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text);
+}
+
+#letterPanel > p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+#letterPanel .form-grid {
+    margin-bottom: 0;
+}
+
+#letterPanel textarea {
+    min-height: 220px;
+    line-height: 1.6;
+}
+
+.letter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+#copyLetterMdBtn,
+#downloadLetterDocBtn,
+#printLetterBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+}
+
+#letterPreview {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 21cm;
+    min-height: 24cm;
+    margin: 0 auto;
+    padding: 2rem;
+    background: white;
+    color: #111827;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+#letterPreview p {
+    margin: 0 0 1rem;
+}
+
+
+/* --- Panel para compartir: vCard y QR local -------------------
+   Se apila con los demás paneles del paso 9. El QR se muestra
+   sobre papel claro aunque el editor use el tema oscuro.
+   ------------------------------------------------------------- */
+
+#sharePanel {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+#sharePanel h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text);
+}
+
+#sharePanel > p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+#qrText {
+    max-width: 30rem;
+}
+
+/* Papel del QR: fondo claro, centrado y sin desbordar el panel. */
+#qrPreview {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 320px;
+    margin: 0 auto;
+    padding: 1rem;
+    background: white;
+    color: #111827;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#qrPreview svg,
+#qrPreview img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+#downloadVcfBtn,
+#downloadQrBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+
+/* --- Panel de secciones personalizadas ----------------------- */
+
+#customSectionsPanel {
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+#customSectionsPanel h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+    color: var(--text);
+}
+
+#customSectionsPanel > p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 0.75rem;
+}
+
+#customSectionsList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#customSectionsList > li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--border);
+}
+
+#customSectionsList > li > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+#customSectionsList input[type="text"] {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.custom-section-bullets,
+#customSectionsList ul {
+    list-style: disc;
+    margin: 0 0 0 1.25rem;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.custom-section-bullets li,
+#customSectionsList ul li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.custom-section-bullets input,
+#customSectionsList ul input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#addCustomSectionBtn {
+    background: var(--success);
+    margin: 0.75rem 0 0;
+}
+
+
+/* --- Registro de postulaciones y comparador ------------------ */
+
+#applicationsPanel,
+#comparePanel {
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+#applicationsPanel h3,
+#comparePanel h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+    color: var(--text);
+}
+
+#applicationsPanel > p,
+#comparePanel > p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 0.75rem;
+}
+
+#applicationStats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+#applicationStats > * {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+#applicationStatusFilter {
+    max-width: 280px;
+    margin-bottom: 0.75rem;
+}
+
+#applicationsList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#applicationsList > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.6rem 1rem;
+    padding: 0.85rem 0;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+
+#applicationsList > li > div {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+#applicationsList a {
+    color: var(--ui-accent);
+}
+
+#applicationsList textarea {
+    min-height: 70px;
+}
+
+.status-badge,
+.app-status,
+#applicationsList [data-status],
+#applicationsList [data-estado] {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-alt);
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 1rem;
+}
+
+#comparePanel select {
+    max-width: 100%;
+}
+
+#compareResult {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+}
+
+#compareResult table {
+    width: 100%;
+    min-width: 420px;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+#compareResult th,
+#compareResult td {
+    border: 1px solid var(--border);
+    padding: 0.5rem 0.65rem;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+#compareResult th {
+    background: var(--surface-alt);
+    color: var(--text);
+}
+
+#compareResult strong,
+#compareResult b,
+#compareResult .diff {
+    font-weight: 700;
+    color: var(--text);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   10. TEMA OSCURO DEL EDITOR
+   Solo cambia el editor: la vista previa sigue siendo papel claro.
+   ───────────────────────────────────────────────────────────── */
+
+body.cv-dark {
+    --app-bg: #0f172a;
+    --body-text: #e2e8f0;
+    --surface: #162032;
+    --surface-muted: #1e293b;
+    --surface-alt: #172033;
+    --border: #334155;
+    --input-border: #475569;
+    --text: #e2e8f0;
+    --text-muted: #cbd5e1;
+    --text-subtle: #94a3b8;
+    --header-bg: linear-gradient(135deg, #0b1220, #111c2e);
+    --btn-secondary: #475569;
+    --error: #fca5a5;
+    --error-bg: #3b1d1d;
+    --error-border: #7f1d1d;
+    --panel-accent-bg: #1e293b;
+    --selected-bg: rgba(59, 130, 246, 0.18);
+    --track-bg: #334155;
+
+    background: var(--app-bg);
+}
+
+/* El documento representado por .cv-preview se mantiene legible. */
+body.cv-dark .cv-preview {
+    color: #000;
+}
+
+/* El texto introductorio del panel lleva color inline: se vence aquí. */
+body.cv-dark .style-panel p,
+body.cv-dark #stylePanel p,
+body.cv-dark #letterPanel > p,
+body.cv-dark #sharePanel p,
+body.cv-dark #customSectionsPanel > p,
+body.cv-dark #applicationsPanel > p,
+body.cv-dark #comparePanel > p {
+    color: var(--text-muted) !important;
+}
+
+/* El documento de la carta es papel: su texto no sigue al tema oscuro. */
+body.cv-dark #letterPreview {
+    color: #111827;
+}
+
+/* El QR también es papel: se mantiene claro dentro del editor oscuro. */
+body.cv-dark #qrPreview {
+    background: white;
+    color: #111827;
+    border-color: var(--border);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   11. RESPONSIVE (MÓVIL)
    Va antes de @media print: al imprimir desde una ventana estrecha,
    las reglas de impresión deben ganar sobre estas.
    ───────────────────────────────────────────────────────────── */
@@ -555,6 +1152,31 @@ button.template-option:hover:not(:disabled) {
         min-height: 44px;
     }
 
+    /* Controles del header y del panel de estilo: targets táctiles ≥44 px. */
+    #themeToggle,
+    #langSelector,
+    .back-link,
+    .style-panel button,
+    .style-panel select,
+    #stylePanel button,
+    #stylePanel select {
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+
+    #themeToggle {
+        padding: 0.35rem 0.6rem;
+    }
+
+    .style-panel input[type="color"],
+    #stylePanel input[type="color"] {
+        min-height: 44px !important;
+    }
+
+    .template-option {
+        min-height: 44px;
+    }
+
     
     .cv-manager .cv-select-group {
         flex: 1 1 100%;
@@ -589,13 +1211,53 @@ button.template-option:hover:not(:disabled) {
     .cv-preview {
         overflow-wrap: anywhere;
     }
+    /* Paneles del paso 9: targets tactiles de al menos 44 px. */
+    #letterPanel button,
+    #sharePanel button,
+    #customSectionsPanel button,
+    #applicationsPanel button,
+    #comparePanel button,
+    #letterPanel select,
+    #sharePanel select,
+    #applicationsPanel select,
+    #comparePanel select,
+    #letterPanel input,
+    #customSectionsList input,
+    #applicationsList input,
+    #letterPanel textarea,
+    #applicationsList textarea,
+    #exportAllBtn,
+    #importMode,
+    #qrText {
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+
+    #qrPreview,
+    #qrText {
+        max-width: 100%;
+    }
+
+    #letterPreview {
+        min-height: 0;
+        padding: 1rem;
+    }
+
+    #applicationsList > li {
+        flex-direction: column;
+    }
+
+    #applicationStatusFilter {
+        max-width: none;
+    }
 }
 
 
 /* ─────────────────────────────────────────────────────────────
-  10. ESTILOS DE IMPRESIÓN
+   12. ESTILOS DE IMPRESIÓN
    Afectan a window.print() en esta misma pestaña (y al PDF que genera
    el navegador). Ocultan la UI de la app y solo muestran el CV.
+   Este bloque va DESPUÉS del móvil: si ambos encajan, gana el PDF.
    ───────────────────────────────────────────────────────────── */
 
 @media print {
@@ -604,20 +1266,36 @@ button.template-option:hover:not(:disabled) {
         margin: 1.2cm;
     }
 
+    /* El tema oscuro nunca llega al papel: se restablecen los tokens. */
+    body.cv-dark {
+        --app-bg: #ffffff;
+        --body-text: #000;
+        --surface: #ffffff;
+        --error: #dc2626;
+        --error-bg: #ffffff;
+        --error-border: #cbd5e1;
+        --panel-accent-bg: #ffffff;
+        --track-bg: #dbe3f0;
+
+        background: white;
+        color: #111827;
+    }
+
     body {
         padding: 0;
         background: white;
+        color: #111827;
     }
 
     /* Ocultar la UI de la app sin ocultar la ruta hasta el CV */
     body > *:not(.app-container),
     .app-container > *:not(.step-content),
-    .step-content > *:not(.cv-preview) {
+    body:not(.printing-letter) .step-content > *:not(.cv-preview) {
         display: none !important;
     }
 
     
-    body.aviso-print > #printNotice {
+    body.aviso-print:not(.printing-letter) > #printNotice {
         display: block !important;
         margin: 1rem;
         padding: 1rem;
@@ -631,10 +1309,16 @@ button.template-option:hover:not(:disabled) {
         border-radius: 0;
         overflow: visible;
         box-shadow: none;
+        background: white;
     }
 
     .step-content {
         padding: 0;
+    }
+
+    /* Vence al color #000 del editor oscuro dentro de la vista previa. */
+    body.cv-dark .cv-preview {
+        color: #111827;
     }
 
     .cv-preview {
@@ -644,6 +1328,7 @@ button.template-option:hover:not(:disabled) {
         border: 0;
         border-radius: 0;
         background: white;
+        color: #111827;
         /* Cubre también Ctrl+P: printCV() además libera estos límites antes de imprimir. */
         max-height: none !important;
         overflow: visible !important;
@@ -654,9 +1339,10 @@ button.template-option:hover:not(:disabled) {
         overflow: visible !important;
     }
 
-    /* Contrarresta el padding:2rem en línea de las plantillas (márgenes dobles). */
+    /* Contrarresta el padding:2rem en línea de las plantillas (márgenes dobles)
+       y conserva la densidad elegida: 1rem × factor (1 por defecto). */
     .cv-preview .cv-pad {
-        padding: 1rem !important;
+        padding: calc(1rem * var(--cv-density, 1)) !important;
     }
 
     /* Las secciones no se parten; los títulos no quedan solos al final de página. */
@@ -670,5 +1356,51 @@ button.template-option:hover:not(:disabled) {
     .cv-preview h3 {
         break-after: avoid;
         page-break-after: avoid;
+    }
+
+    /* Modo carta: el papel es la carta, no el CV. */
+    body.printing-letter {
+        background: white;
+        color: #111827;
+    }
+
+    body.printing-letter .step-content > *:not(#letterPanel) {
+        display: none !important;
+    }
+
+    /* Se ocultan los controles de edicion; queda el documento y su ruta. */
+    body.printing-letter #letterPanel {
+        display: block;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: white;
+    }
+
+    body.printing-letter #letterPanel *:not(#letterPreview):not(#letterPreview *):not(:has(#letterPreview)) {
+        display: none;
+    }
+
+    body.printing-letter .cv-preview {
+        display: none;
+    }
+
+    body.printing-letter #letterPreview {
+        width: 100%;
+        max-width: none;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: white;
+        color: #111827;
+        line-height: 1.5;
+    }
+
+    body.printing-letter #letterPreview p {
+        margin: 0 0 0.8rem;
+        break-inside: avoid;
+        page-break-inside: avoid;
     }
 }

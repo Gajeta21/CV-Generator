@@ -17,9 +17,9 @@ window.templateExports["minimal"] = {
         const achievementsHtml = window.renderAchievements(achievements);
         const projectsHtml = window.renderProjects(projects);
 
-        return `<div class="template-minimal cv-pad" style="font-family:'Courier New', monospace; max-width:950px; margin:0 auto; background:white; padding:2rem; border-left:8px solid #2c5282; box-shadow:0 2px 4px rgba(0,0,0,0.02);">
-            <section class="cv-section" style="display:flex; gap:1.5rem; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:1.5rem; margin-bottom:1.5rem;">
-                <img src="${photoUrl}" alt="${window.photoAlt(personal.fullName)}" style="width:100px; height:100px; border-radius:50%; object-fit:cover;">
+        return `<div class="template-minimal cv-pad" style="font-family:var(--cv-font, 'Courier New', monospace); max-width:950px; margin:0 auto; background:white; padding:calc(2rem * var(--cv-density, 1)); border-left:8px solid var(--cv-accent, #2c5282); box-shadow:0 2px 4px rgba(0,0,0,0.02);">
+            <section class="cv-section" style="display:flex; gap:1.5rem; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:calc(1.5rem * var(--cv-density, 1)); margin-bottom:calc(1.5rem * var(--cv-density, 1));">
+                <img src="${photoUrl}" alt="${window.photoAlt(personal.fullName)}" style="width:100px; height:100px; border-radius:var(--cv-photo-shape, 50%); object-fit:cover;">
                 <div>
                     ${window.renderNameAndTitle(personal, 'minimal')}
                     <p style="margin:0.5rem 0 0; font-size:0.9rem; color:#1a202c;">
@@ -32,14 +32,14 @@ window.templateExports["minimal"] = {
                 </div>
             </section>
             ${window.renderCvSections(data, {
-                profile: profile ? `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Perfil profesional</h3><p>${window.escapeHtml(profile)}</p></section>` : '',
-                work: workHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Experiencia laboral</h3>${workHtml}</section>`,
-                education: eduHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Educación</h3>${eduHtml}</section>`,
-                achievements: achievementsHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Logros destacados</h3>${achievementsHtml}</section>`,
-                projects: projectsHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Proyectos personales</h3>${projectsHtml}</section>`,
-                skills: skillsHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Habilidades</h3>${skillsHtml}</section>`,
-                languages: languagesHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Idiomas</h3>${languagesHtml}</section>`,
-                certifications: certsHtml && `<section class="cv-section" style="margin-bottom:1.5rem;"><h3>Certificaciones</h3>${certsHtml}</section>`,
+                profile: profile ? `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Perfil profesional</h3><p>${window.escapeHtml(profile)}</p></section>` : '',
+                work: workHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Experiencia laboral</h3>${workHtml}</section>`,
+                education: eduHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Educación</h3>${eduHtml}</section>`,
+                achievements: achievementsHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Logros destacados</h3>${achievementsHtml}</section>`,
+                projects: projectsHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Proyectos personales</h3>${projectsHtml}</section>`,
+                skills: skillsHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Habilidades</h3>${skillsHtml}</section>`,
+                languages: languagesHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Idiomas</h3>${languagesHtml}</section>`,
+                certifications: certsHtml && `<section class="cv-section" style="margin-bottom:calc(1.5rem * var(--cv-density, 1));"><h3>Certificaciones</h3>${certsHtml}</section>`,
                 references: refHtml && `<section class="cv-section"><h3>Referencias</h3>${refHtml}</section>`
             })}
         </div>`;
